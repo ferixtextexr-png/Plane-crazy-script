@@ -10,7 +10,7 @@ __modules["Config"] = function()
 -- Every value that depends on the game's build lives here or in FactsData, with where it came from.
 -- `nil` means unknown; nothing is guessed. What the script learns in the live game wins over all of this.
 return {
-	Version = "1.5.0",
+	Version = "1.6.0",
 	Folder = "PlaneCrazyBuilder",
 	UI = {
 		Base = "https://raw.githubusercontent.com/deividcomsono/Obsidian/",
@@ -3663,6 +3663,9 @@ Paint.Sets = {
 	tank = { main = 0x5E6442, second = 0x474C34, accent = 0xC9B27C, dark = 0x1D1F1A, metal = 0x6A6E70, glass = 0x7FB3C8, glow = 0xFFC94D, hot = 0xFF7B22 },
 	shredder = { main = 0x4A4E52, second = 0x2C2F32, accent = 0xD4381F, dark = 0x17181A, metal = 0x8E959B, glass = 0x3A1512, canopy = 0x3A1512, glow = 0xFF2A1F, hot = 0xFF7B22, edge = 0x6B7075, pale = 0x5A5F64, blade = 0xC3C9CE, plate = 0x5F656A },
 	ball = { main = 0xEEF1F5, second = 0x8FB8DE, accent = 0xB3202B, dark = 0x1D2433, metal = 0x6F7B8C, glass = 0x5FA8E0, canopy = 0x3D86C6, glow = 0x7FDBFF, hot = 0xFF8A2B, edge = 0xB9C6D6, blade = 0xD3E0EE, spine = 0xF4F7FA, plate = 0x4E5A6E, lamp = 0xF4FBFF },
+	nova = { main = 0x33309A, second = 0x25226E, accent = 0xF2EFFF, dark = 0x17153A, metal = 0x7D7BB8, glass = 0xFF4FD8, canopy = 0xFF4FD8, glow = 0xFF1FC8, hot = 0xFF5AE0, edge = 0x5450C8, blade = 0xDAD6F6, spine = 0xF2EFFF, plate = 0x3D3A86, lamp = 0xFFFFFF },
+	drill = { main = 0x2A2E35, second = 0x424A54, accent = 0xFF7A1A, dark = 0x17191D, metal = 0x8C949E, glass = 0xFFB347, canopy = 0xFFB347, glow = 0xFF9A1F, hot = 0xFF5A00, edge = 0x5A6370, blade = 0xCBD3DC, spine = 0xD9DEE4, plate = 0x4A525C, lamp = 0xFFE7B0 },
+	orb = { main = 0x23282C, second = 0x3C444A, accent = 0x5BE02A, dark = 0x121517, metal = 0x7F8A90, glass = 0x39FF6A, canopy = 0x39FF6A, glow = 0x39FF14, hot = 0xB6FF3A, edge = 0x55606A, blade = 0xC9D4D0, spine = 0xD6E2DC, plate = 0x49525A, lamp = 0xE2FFD8 },
 	ship = { main = 0x7C868F, second = 0x5A646D, accent = 0x8A2B22, dark = 0x24282C, metal = 0x9AA1A8, glass = 0x20384A, glow = 0xFFE08A, hot = 0xFF7B22 },
 	submarine = { main = 0x2F3A45, second = 0x222A32, accent = 0x9A2C24, dark = 0x14181C, metal = 0x6C757D, glass = 0x3FB7D8, glow = 0x5BE0FF, hot = 0xFF7B22 },
 	mech = { main = 0xD9DCE0, second = 0x2F56A8, accent = 0xD8342B, dark = 0x26292D, metal = 0x868D95, glass = 0x35E0C0, glow = 0x35E0C0, hot = 0xFF7B22 },
@@ -5432,6 +5435,367 @@ end
 
 return Parts
 end
+__modules["ShredderHeads"] = function()
+-- Spinning heads that kill what they touch, and the pods that carry them: claws, drills, saw rings. Drawn once, stamped by the designs.
+-- A pod and its head lie along z and look ahead (-z); their axis is at y = Heads.Axis, because nothing may be drawn below layer 0.
+-- As in ShredderParts a motor only touches full blocks, and only full flat sides carry a cutter.
+local Config = import("Config")
+local Grid = import("Grid")
+local Kit = import("Kit")
+local Parts = import("ShredderParts")
+local Sculpt = import("Sculpt")
+
+local Heads = { Axis = 3 }
+local abs, floor = math.abs, math.floor
+local box, turn, turnX = Sculpt.box, Grid.turn, Grid.turnX
+local E = 1e-6
+local C = Heads.Axis
+local War = Config.War
+local AWAY = { ["+X"] = "-X", ["-X"] = "+X", ["+Y"] = "-Y", ["-Y"] = "+Y", ["+Z"] = "-Z", ["-Z"] = "+Z" }
+Heads.Away = AWAY
+Heads.Lift = { ["Increase Power"] = "E", ["Decrease Power"] = "Q" }
+
+-- a cutter whose edge looks along `out`. The edge lies along `edge`; seen from the third side it is a pointed tooth.
+function Heads.tooth(k, x, y, z, out, edge, role)
+	local a, b = Grid.Axes[out], Grid.Axes[edge]
+	-- own x lies along the edge, so own y looks along the third axis
+	local third = a[1] == 0 and b[1] == 0 and "+X" or a[2] == 0 and b[2] == 0 and "+Y" or "+Z"
+	return k:put("Cutter", x, y, z, turn(third, AWAY[out]), role or "blade")
+end
+local tooth = Heads.tooth
+
+-- the four ways around an axis
+local AROUND = { X = { "+Y", "+Z", "-Y", "-Z" }, Y = { "+X", "+Z", "-X", "-Z" }, Z = { "+Y", "+X", "-Y", "-X" } }
+Heads.Around = AROUND
+-- turns something drawn with its outer side up so that this side looks along d, while it keeps looking ahead
+local function rolled(d)
+	return turn(d, "+Z")
+end
+Heads.rolled = rolled
+
+-- Outline with sixteen sides whose slopes are 0, 1/2, 1 and 2, so flat blocks and wedges make it exactly: flat at `a` as far as `f` to both
+-- sides, then n steps of one in and two along, then straight across the corner. hole = true leaves the border itself out.
+function Heads.round(a, f, n, hole)
+	local e = hole and -E or E
+	local flat, half, whole = a + e, a + f / 2 + e, a + f + n + e
+	return function(u, w)
+		u, w = abs(u), abs(w)
+		return u <= flat and w <= flat and u + w / 2 <= half and w + u / 2 <= half and u + w <= whole
+	end
+end
+
+-- a flat ring around the y axis in layer y, set with teeth: outer and inner = { a, f, n } of Heads.round. Teeth sit on the four flat sides and
+-- across the corners, where there are full sides to hold them. bombs = the tooth in the middle of each flat side explodes instead.
+function Heads.saw(k, y, outer, inner, role, bombs)
+	local a, f, n = outer[1], outer[2], outer[3]
+	local out, hole = Heads.round(a, f, n), Heads.round(inner[1], inner[2], inner[3], true)
+	k:fill({ x0 = -a, y0 = y - 0.5, z0 = -a, x1 = a, y1 = y + 0.5, z1 = a, inside = function(x, v, z)
+		return abs(v - y) <= 0.5 + E and out(x, z) and not hole(x, z)
+	end }, role)
+	local far = a + 0.5
+	for t = -floor(f), floor(f) do
+		for s = -1, 1, 2 do
+			if bombs and t == 0 then
+				for _, c in { { far * s, 0, s > 0 and "+X" or "-X", "+Z" }, { 0, far * s, s > 0 and "+Z" or "-Z", "+X" } } do
+					k:put(War.Tip.Name, c[1], y, c[2], 0, "accent", { s = table.clone(War.Tip.Settings) })
+					tooth(k, c[1] + Grid.Axes[c[3]][1], y, c[2] + Grid.Axes[c[3]][3], c[3], "+Y")
+				end
+			else
+				tooth(k, far * s, y, t, s > 0 and "+X" or "-X", "+Y")
+				tooth(k, t, y, far * s, s > 0 and "+Z" or "-Z", "+Y")
+			end
+		end
+	end
+	local from, to = f + 2 * n + 0.5, a - n - 0.5
+	for u = from, to do
+		local w = from + to - u
+		for sx = -1, 1, 2 do
+			for sz = -1, 1, 2 do
+				local alongX = u > w or u == w and sx == sz
+				tooth(k, u * sx, y, w * sz, alongX and (sx > 0 and "+X" or "-X") or sz > 0 and "+Z" or "-Z", "+Y")
+			end
+		end
+	end
+	return far + (bombs and 1 or 0)
+end
+
+-- Double halo: two flat rings in one plane that turn against each other, so most of their twist cancels out. The motor of the inner
+-- ring rides on the hub of the outer one. Cell 0, 0, 0 is the bearing it stands on, the rings lie in layer 4.
+function Heads.halo(k)
+	local OUTER, GAP = { 11.5, 2.5, 2 }, { 9.5, 2.5, 1 }
+	local INNER, HOLE = { 7.5, 1.5, 1 }, { 5.5, 1.5, 1 }
+	local slow, fast = Parts.speed(13.6), Parts.speed(9.1)
+	return k:module(function(m)
+		m:put("BlockStd", 0, 0, 0, 0, "dark")
+		for _, d in { "+X", "-X", "-Z" } do
+			local a = Grid.Axes[d]
+			Parts.pipe(m, a[1], 0, a[3], d, "+Y", "metal")
+		end
+		m:joint("MotorBlock", 0, 1, 0, "+Y", Parts.motor(slow), function(q)
+			q:put("BlockStd", 0, 2, 0, 0, "metal")
+			for _, d in AROUND.Y do
+				local a = Grid.Axes[d]
+				local function part(from, to, y0, y1, role)
+					local x0, x1, z0, z1 = a[1] * from, a[1] * to, a[3] * from, a[3] * to
+					q:fill(box(math.min(x0, x1) - abs(a[3]) / 2, y0, math.min(z0, z1) - abs(a[1]) / 2, math.max(x0, x1) + abs(a[3]) / 2, y1, math.max(z0, z1) + abs(a[1]) / 2), role)
+				end
+				part(0.5, 11.5, 1.5, 2.5, "dark")
+				part(9.5, 11.5, 2.5, 3.5, "second")
+				tooth(q, a[1] * 12, 2, a[3] * 12, d, "+Y")
+				-- a fin between spoke and ring
+				q:put("WedgeStd", a[1] * 9, 3, a[3] * 9, turn("+Y", d), "second")
+			end
+			Heads.saw(q, 4, OUTER, GAP, "glow", true)
+			for _, d in AROUND.Y do
+				-- light trails: the ring draws circles into the air
+				local a = Grid.Axes[d]
+				q:put("Trail", a[1] * 11, 5, a[3] * 11, turnX("-Y", AROUND.Y[a[1] ~= 0 and 2 or 1]), "glow")
+			end
+			q:joint("MotorBlock", 0, 3, 0, "+Y", Parts.motor(slow + fast, { "F", "R" }), function(w)
+				w:put("BlockStd", 0, 4, 0, 0, "metal")
+				for _, d in AROUND.Y do
+					local a = Grid.Axes[d]
+					w:fill(box(math.min(a[1] * 0.5, a[1] * 5.5) - abs(a[3]) / 2, 3.5, math.min(a[3] * 0.5, a[3] * 5.5) - abs(a[1]) / 2, math.max(a[1] * 0.5, a[1] * 5.5) + abs(a[3]) / 2, 4.5, math.max(a[3] * 0.5, a[3] * 5.5) + abs(a[1]) / 2), "dark")
+				end
+				Heads.saw(w, 4, INNER, HOLE, "glow")
+				w:put("Cylinder 3x3", 0, 5, 0, Parts.Long["+Y"], "second")
+				w:put("HalfBall", 0, 6, 0, turnX("+Y", "+Z"), "glow")
+			end, { name = "inner ring" })
+		end, { name = "outer ring" })
+	end)
+end
+
+-- Claw head: four pointed claws with a saw back on a round plate, a gun between them. Cell 0, C, 0 is its motor, the plate lies at z = -2.
+function Heads.claws(k, gun)
+	local claw = k:module(function(m)
+		-- drawn with its outer side up, in layers 0 (claw) and 1 (teeth); z = 0 is the row next to the plate
+		m:fill(Sculpt.planes({ -1.5, -0.5, -4.5, 1.5, 0.5, 0.5 }, function(u, _, z)
+			return u <= math.max(0.5, 1.5 - math.max(0, -0.5 - z) / 2) + E
+		end), "main")
+		m:put("Wedge1x2", 0, 0, -6, 0, "accent")
+		for z = -4, -1 do
+			tooth(m, 0, 1, z, "+Y", "+X")
+		end
+		m:put("WedgeStd", 0, 1, 0, turn("+Y", "-Z"), "glow")
+	end, { mirror = 0 })
+	local speed = Parts.speed(3.7)
+	return k:module(function(m)
+		m:joint("MotorBlock", 0, C, 0, "-Z", Parts.motor(speed), function(q)
+			q:put("BlockStd", 0, C, -1, 0, "metal")
+			q:put("Cylinder 5x5", 0, C, -2, Kit.Round, "dark")
+			for _, d in AROUND.Z do
+				local a = Grid.Axes[d]
+				q:stamp(claw, rolled(d), a[1] * 2, C + a[2] * 2, -3)
+			end
+			q:put("Cylinder", 0, C, -3, Kit.Round, "glow")
+			if gun then
+				q:put("Cylinder", 0, C, -4, Kit.Round, "dark")
+				q:put("Gun", 0, C, -5, 0, "part")
+			else
+				q:put("Cone", 0, C, -4, Kit.Front, "metal")
+			end
+		end, { name = "claws" })
+	end), speed
+end
+
+-- Drill: eight-sided drums that get smaller step by step, four cells long each, with a thread of cutters running around them and a charge at
+-- the tip. STEPS = { half width, how far |x| + |y| may go, half width of a flat side in whole cells }.
+local STEPS = { { 4.5, 7, 2 }, { 3.5, 5, 1 }, { 2.5, 4, 1 }, { 1.5, 2, 0 } }
+-- draws the steps from number `first` on around the axis y = A, the widest one starts in row `z`
+local function auger(q, first, A, z)
+	local function ring(r, from, role)
+		-- four blocks that hold one step to the next
+		for _, d in AROUND.Z do
+			local a = Grid.Axes[d]
+			q:put("BlockStd", a[1] * r, A + a[2] * r, from, 0, role)
+		end
+	end
+	for i = first, #STEPS do
+		local h, sum, flat = STEPS[i][1], STEPS[i][2], STEPS[i][3]
+		local from = z - (i - first) * 4
+		local cut = 2 * h - sum -- cells cut off at each corner
+		q:fill({ x0 = -h, y0 = A - h, z0 = from - 3.5, x1 = h, y1 = A + h, z1 = from + 0.5, inside = function(x, y, w)
+			local u, v = abs(x), abs(y - A)
+			if u > h + E or v > h + E or u + v > sum + E or w > from + 0.5 + E or w < from - 3.5 - E then
+				return false
+			end
+			-- hollow, one cell thick
+			return i == #STEPS or not (u < h - 1 - E and v < h - cut - E or v < h - 1 - E and u < h - cut - E)
+		end }, i % 2 == 1 and "main" or "second")
+		if i < #STEPS then
+			ring(h - 1.5, from - 3, "dark")
+			-- the corners beside the next step, or one could look inside
+			local reach = floor(h) - 1
+			for x = -reach, reach do
+				for y = -reach, reach do
+					local u, v = abs(x), abs(y)
+					if u + v + 1 > STEPS[i + 1][2] and (v < h - cut - E or u < h - cut - E) then
+						q:put("BlockStd", x, A + y, from - 3, 0, "dark")
+					end
+				end
+			end
+		end
+		local r = h + 0.5
+		local thread = q:module(function(m)
+			for j = 0, 3 do
+				local at = flat == 2 and j - 2 or flat == 1 and j % 3 - 1 or 0
+				tooth(m, at, 0, -j, "+Y", "+X")
+			end
+			if flat == 1 and i > first then
+				Parts.dot(m, 1, 0, 0, "-Z", 0.55, "glow")
+			end
+		end)
+		for _, d in AROUND.Z do
+			local a = Grid.Axes[d]
+			q:stamp(thread, rolled(d), a[1] * r, A + a[2] * r, from)
+		end
+	end
+	local tip = z - (#STEPS - first + 1) * 4
+	q:put(War.Tip.Name, 0, A, tip, 0, "hot", { s = table.clone(War.Tip.Settings) })
+	for _, d in AROUND.Z do
+		local a = Grid.Axes[d]
+		tooth(q, a[1], A + a[2], tip, "-Z", a[1] ~= 0 and "+Y" or "+X")
+	end
+	return ring
+end
+-- small one for a pod, same places as the claws
+function Heads.drill(k)
+	return k:module(function(m)
+		m:joint("MotorBlock", 0, C, 0, "-Z", Parts.motor(Parts.speed(3.7)), function(q)
+			q:put("BlockStd", 0, C, -1, 0, "metal")
+			q:put("BlockStd", 0, C, -2, 0, "dark")
+			auger(q, 3, C, -2)(1, -2, "dark")
+		end, { name = "drill" })
+	end)
+end
+-- big one with a saw ring behind it that turns the other way. Its axis is at y = 7, cell 0, 7, 0 is the motor of the ring.
+function Heads.borer(k)
+	local A, cone = 7, Parts.speed(5.8)
+	local ring = math.min(Parts.speed(6.7), 50 - cone) -- the motor of the drill makes up for the ring too, and 50 is its limit
+	local collar = k:module(function(m)
+		Heads.saw(m, 0, { 5.5, 1.5, 1 }, { 3.5, 1.5, 0 }, "accent")
+	end)
+	return k:module(function(m)
+		m:joint("MotorBlock", 0, A, 0, "-Z", Parts.motor(ring), function(q)
+			q:put("BlockBeam2", 0, A, -1, turnX("+Y", "+Z"), "dark")
+			for y = -3, 3 do
+				if y ~= 0 then
+					q:put("BlockStd", 0, A + y, -1, 0, "dark")
+				end
+			end
+			q:stamp(collar, turn("-Z", "+Y"), 0, A, -1)
+			q:joint("MotorBlock", 0, A, -2, "-Z", Parts.motor(ring + cone, { "F", "R" }), function(w)
+				w:put("BlockBeam2", 0, A, -3, turnX("+Y", "+Z"), "dark")
+				for y = -3, 3 do
+					if y ~= 0 then
+						w:put("BlockStd", 0, A + y, -3, 0, "dark")
+					end
+				end
+				auger(w, 1, A, -3)
+			end, { name = "drill" })
+		end, { name = "saw ring" })
+	end)
+end
+
+-- Saw cage: four arms that reach over half a ball and carry a saw ring around it, in layer 0. Its motor sits in cell 0, 1, 0 and looks up.
+-- foot = true: round plates to stand on instead of the light on its outer end.
+function Heads.cage(k, foot)
+	return k:module(function(m)
+		m:joint("MotorBlock", 0, 1, 0, "+Y", Parts.motor(Parts.speed(9.1)), function(q)
+			q:put("BlockStd", 0, 2, 0, 0, "metal")
+			for _, d in AROUND.Y do
+				local a = Grid.Axes[d]
+				local side = a[1] ~= 0 and "+Z" or "+X"
+				q:put("BlockBeam", a[1] * (a[1] > 0 and 2 or 3), 2, a[3] * (a[3] > 0 and 2 or 3), a[1] ~= 0 and turn("+Y", "+X") or 0, "dark")
+				q:put("BlockStd", a[1] * 5, 2, a[3] * 5, 0, "dark")
+				q:put("BlockStd", a[1] * 6, 2, a[3] * 6, 0, "accent")
+				q:put("WedgeStd", a[1] * 7, 2, a[3] * 7, turn("+Y", AWAY[d]), "accent")
+				q:put("BlockStd", a[1] * 6, 1, a[3] * 6, 0, "second")
+				q:put("BlockStd", a[1] * 7, 1, a[3] * 7, 0, "second")
+				tooth(q, a[1] * 8, 1, a[3] * 8, d, "+Y")
+				for i = 2, 5 do
+					tooth(q, a[1] * i, 3, a[3] * i, "+Y", side)
+				end
+			end
+			Heads.saw(q, 0, { 7.5, 1.5, 1 }, { 5.5, 1.5, 1 }, "glow")
+			if foot then
+				q:put("Cylinder 3x3", 0, 3, 0, Parts.Long["+Y"], "dark")
+				q:put("Cylinder 5x5", 0, 4, 0, Parts.Long["+Y"], "plate")
+			else
+				q:put("Cylinder 3x3", 0, 3, 0, Parts.Long["+Y"], "second")
+				q:put("HalfBall", 0, 4, 0, turnX("+Y", "+Z"), "glow")
+			end
+		end, { name = "saw cage" })
+	end)
+end
+
+-- what closes a pod that carries no head: a blunt nose with a sensor in a ring of lights
+function Heads.lid(k)
+	return k:module(function(m)
+		m:put("BlockStd", 0, C, 0, 0, "dark")
+		m:put("Cylinder 5x5", 0, C, -1, Kit.Round, "dark")
+		m:put("Cylinder 3x3", 0, C, -2, Kit.Round, "second")
+		m:put("HalfBall", 0, C, -3, turnX("-Z", "+Y"), "glow")
+		for _, s in { -1, 1 } do
+			for _, t in { -1, 1 } do
+				Parts.dot(m, s, C + t, -3, "-Z", 0.4, "lamp")
+			end
+		end
+	end)
+end
+
+-- Pod body: an eight-sided tube of long blocks, four cells from z = -0.5 to 3.5, with the bearing for a head in front (its motor sits in
+-- cell z = 0, inside the tube). engines = how many nozzles look out at the back (1, 5 or 9), or "lift": four of them hidden inside that
+-- push up, for a pod that hangs on a neck.
+function Heads.pod(k, engines)
+	return k:module(function(m)
+		m:fill({ x0 = -2.5, y0 = C - 2.5, z0 = -0.5, x1 = 2.5, y1 = C + 2.5, z1 = 3.5, inside = function(x, y, z)
+			return abs(x) <= 2.5 + E and abs(y - C) <= 2.5 + E and abs(x) + abs(y - C) <= 4 + E and z >= -0.5 - E and z <= 3.5 + E
+		end }, "main")
+		m:cut(box(-1.5, C - 1.5, -0.5, 1.5, C + 1.5, 3.5))
+		-- the bearing and the cross that holds it in the tube
+		m:put("BlockStd", 0, C, 1, 0, "dark")
+		for _, d in AROUND.Z do
+			local a = Grid.Axes[d]
+			m:put("BlockStd", a[1], C + a[2], 1, 0, "dark")
+			if engines ~= "lift" then
+				-- lights around the nozzles
+				m:put("HalfPlate", a[1] * 2, C + a[2] * 2, 4, turn("+Z", d), "hot")
+			end
+		end
+		if engines == "lift" then
+			for x = -1, 1, 2 do
+				for z = 2, 3 do
+					m:put("RocketEngine", x, C + 1, z, turn("+Z", "-Y"), "metal", { s = table.clone(Heads.Lift) })
+				end
+			end
+			m:put("BlockStd", 0, C, 2, 0, "dark")
+			m:fill(box(-1.5, C - 0.5, 2.5, 1.5, C + 0.5, 3.5), "dark")
+		else
+			local reach = engines == 9 and 2 or engines == 5 and 1 or 0
+			for x = -1, 1 do
+				for y = -1, 1 do
+					if abs(x) + abs(y) <= reach then
+						m:put("RocketEngine", x, C + y, 2, 0, "metal")
+					end
+				end
+			end
+		end
+	end, { mirror = 0, tint = function(role, x, y)
+		return role == "main" and (x == 0 or y == C) and "second" or role
+	end })
+end
+-- a pair of white slots for a flat side of a pod; stamped with rolled(d) on the axis of the pod
+function Heads.slots(k)
+	return k:module(function(m)
+		for z = 1, 2 do
+			m:put("HalfPlate", 0, 3, z, 0, "lamp")
+		end
+	end)
+end
+
+return Heads
+end
 __modules["DesignsShredder"] = function()
 -- Real shredders. The arms, pods and blades come from ShredderParts; this file says where they go.
 local Config = import("Config")
@@ -5587,6 +5951,370 @@ return function(Designs)
 					end
 				end
 				return role
+			end
+		end,
+	}
+end
+end
+__modules["DesignsShredderMore"] = function()
+-- More kinds of shredders, each one fights in its own way. All of them are small enough to be put together by hand.
+local Config = import("Config")
+local Grid = import("Grid")
+local Heads = import("ShredderHeads")
+local Kit = import("Kit")
+local Parts = import("ShredderParts")
+local Sculpt = import("Sculpt")
+
+local abs, max = math.abs, math.max
+local box, turn = Sculpt.box, Grid.turn
+local E = 1e-6
+local C = Heads.Axis
+
+return function(Designs)
+	-- puts something down whose axis lies Heads.Axis layers above its own bottom
+	local function around(k, part, code, x, y, z, o)
+		local dx, dy, dz = Grid.apply(Grid.Turns[code], 0, C, 0)
+		return k:stamp(part, code, x - dx, y - dy, z - dz, o)
+	end
+	local BACK = turn("+Y", "-Z")
+	-- a rocket is held at the first of its three cells, so its pylon stands right there
+	local ROCKET = { s = { Fire = "Z", ["Close Tracking"] = true } }
+
+	-- Nova: a closed ball in a cage of light, six pods with spinning claws around it and a double saw halo above
+	Designs.kinds.nova = {
+		title = "Nova shredder",
+		style = "nova",
+		decorate = false,
+		dims = { 27, 27, 31 },
+		calls = { rotors = "claw heads" },
+		knobs = { rotors = { 6, 1, 6 }, guns = { 6, 0, 6 }, missiles = { 8, 0, 8, 2 } },
+		goals = { few = { rotors = 4, missiles = 0 } },
+		tell = function(p)
+			return { p.rotors .. " claw heads and two saw rings that spin against each other", "a closed core with the seat inside", "glowing trails behind the halo" }
+		end,
+		build = function(k, p)
+			local CY, OUT = 12, 7 -- middle of the ball, how far away the axes of the pods are
+			k.meta = { middle = { 0, CY * Grid.Cell + Config.Plot.FirstLayer, 0 } }
+			local claws, armed = Heads.claws(k, false), Heads.claws(k, true)
+			local lid = Heads.lid(k)
+			local push, strong, weak, plain = Heads.pod(k, 5), Heads.pod(k, 9), Heads.pod(k, 1), Heads.pod(k, "lift")
+			-- the pods in the order in which they get claws: ahead, both sides, below, on top, behind
+			local PODS = {
+				{ plain, 0, 0, CY, -7 }, { push, 0, OUT, CY, 0 }, { push, 0, -OUT, CY, 0 },
+				{ weak, 0, 0, CY - OUT, 0 }, { strong, 0, 0, CY + OUT, 0 }, { plain, BACK, 0, CY, 7 },
+			}
+			-- homing rockets on pylons at the sides of the pods, far enough out to clear the claws in front of them
+			local slots, taken = Heads.slots(k), {}
+			for i, q in { { 2, "+Y" }, { 2, "-Y" }, { 4, "+X" }, { 5, "+X" } } do
+				if p.missiles >= i * 2 then
+					local pod, a = PODS[q[1]], Grid.Axes[q[2]]
+					local x, y = pod[3], pod[4]
+					k:pair("BlockStd", x + a[1] * 3, y + a[2] * 3, 1, 0, "dark")
+					k:pair("Rocket", x + a[1] * 4, y + a[2] * 4, 1, turn(Heads.Away[q[2]], "+Z"), "part", ROCKET)
+					for s = 1, -1, -2 do
+						taken[string.format("%d %d %d %d", x * s, y, a[1] * s, a[2])] = true
+					end
+				end
+			end
+			for i, q in PODS do
+				local _, code, x, y, z = table.unpack(q)
+				around(k, q[1], code, x, y, z)
+				around(k, i > p.rotors and lid or i <= p.guns and armed or claws, code, x, y, z)
+				for _, d in Heads.Around.Z do
+					local a = Grid.Axes[d]
+					-- not on the side that looks at the ball or carries a rocket
+					if not (a[1] * x + a[2] * (y - CY) < 0 or taken[string.format("%d %d %d %d", x, y, a[1], a[2])]) then
+						k:stamp(slots, Grid.combine(code, Heads.rolled(d)), x, y, z)
+					end
+				end
+			end
+			p.guns = math.min(p.guns, p.rotors)
+			k:stamp(Heads.halo(k), 0, 0, CY + OUT + 3, 0)
+
+			-- arms to the side pods: a wing of beams with the lift engines below it, their front and back closed by slopes
+			k:fill(box(2.5, CY - 0.5, -1.5, 4.5, CY + 0.5, 1.5), "second")
+			k:fill(box(-4.5, CY - 0.5, -1.5, -2.5, CY + 0.5, 1.5), "second")
+			for x = 3, 4 do
+				for z = -1, 1 do
+					k:pair("RocketEngine", x, CY - 1, z, turn("+Z", "-Y"), "metal", { s = table.clone(Heads.Lift) })
+				end
+				if x == 3 then
+					k:pair("WedgeStd", x, CY, -2, turn("-Y", "+Z"), "glow")
+				end
+				k:pair("WedgeStd", x, CY, 2, turn("-Y", "-Z"), "glow")
+			end
+
+			-- core: nothing looks out, the seat sits behind armour on all sides
+			local core = Parts.ball(0, CY, 0, 2.5, 4, 4.5)
+			k:fill(core, "main")
+			k:cut(box(-1.5, CY - 1.5, -1.5, 1.5, CY + 1.5, 1.5))
+			k:seat(0, CY - 1, 0)
+			k:put("Gyro", 0, CY - 1, 1, 0, "part")
+			k:put("ThrottleDisplay", 0, CY - 1, -1, 0, "part")
+			k:pair("LeverBlock", 1, CY - 1, -1, 0, "part")
+			k:pair("HalfBlock", 1, CY - 1, 0, Designs.under, "plate")
+			Parts.armour(k, -2, CY - 2, -2, 2, CY + 2, 2, "main", function(x, y, z)
+				local u, v, w = abs(x), abs(y - CY), abs(z)
+				return max(u, v, w) == 2 and u + v + w <= 4 and max(u + v, v + w, u + w) <= 3
+			end)
+			-- necks up, down, ahead and back
+			for _, s in { -1, 1 } do
+				k:put("BlockStd", 0, CY + s * 3, 0, 0, "dark")
+				k:put("BlockStd", 0, CY + s * 4, 0, 0, "dark")
+				k:put("BlockStd", 0, CY, s * 3, 0, "dark")
+			end
+			-- cage: three belts around the ball
+			local function belt(u, v)
+				u, v = abs(u), abs(v)
+				return u <= 3.5 + E and v <= 3.5 + E and u + v <= 5 + E
+			end
+			for _, axis in { "x", "y", "z" } do
+				k:fill({ x0 = -3.5, y0 = CY - 3.5, z0 = -3.5, x1 = 3.5, y1 = CY + 3.5, z1 = 3.5, inside = function(x, y, z)
+					local v = y - CY
+					local off, u, w = axis == "x" and x or axis == "y" and v or z, axis == "x" and v or x, axis == "z" and v or z
+					return abs(off) <= 0.5 + E and belt(u, w) and not core.inside(x, y, z) and not (abs(x) < 3.5 and abs(v) < 3.5 and abs(z) < 3.5 and max(abs(x), abs(v), abs(z)) < 2.5)
+				end }, "glow")
+			end
+
+			-- feet below the lowest pod, high enough that the claws clear the ground
+			for z = 0, 3, 3 do
+				k:pair("BlockStd", 1, CY - OUT - 3, z, 0, "dark")
+				k:pair("BlockStd", 1, CY - OUT - 4, z, 0, "metal")
+				k:pair("BlockStd", 1, CY - OUT - 5, z, 0, "plate")
+			end
+		end,
+	}
+
+	-- an eight-sided tube along z around the axis x = 0, y = CY
+	local function tube(CY, h, sum, a, b)
+		return { x0 = -h, y0 = CY - h, z0 = a, x1 = h, y1 = CY + h, z1 = b, inside = function(x, y, z)
+			local u, v = abs(x), abs(y - CY)
+			return u <= h + E and v <= h + E and u + v <= sum + E and z >= a - E and z <= b + E
+		end }
+	end
+	-- like k:pair, but only one block when it stands in the middle
+	local function twins(k, name, x, ...)
+		return (x == 0 and k.put or k.pair)(k, name, x, ...)
+	end
+	local function lifter(k, x, y, z)
+		twins(k, "RocketEngine", x, y, z, turn("+Z", "-Y"), "metal", { s = table.clone(Heads.Lift) })
+	end
+
+	-- Drill: a long drill eats what is ahead, the saw ring behind it turns the other way, and two or four engine pods with drills of their
+	-- own keep the sides free. The cockpit hides behind the ring.
+	Designs.kinds.drill = {
+		title = "Drill shredder",
+		style = "drill",
+		decorate = false,
+		dims = { 25, 17, 39 },
+		calls = { rotors = "drills" },
+		knobs = { rotors = { 3, 1, 5, 2 }, guns = { 4, 0, 8, 2 }, missiles = { 4, 0, 4, 2 } },
+		goals = { few = { rotors = 1, guns = 2, missiles = 0 }, damage = { rotors = 5, guns = 8 } },
+		tell = function(p)
+			return { p.rotors == 1 and "one long drill" or "one long drill and " .. p.rotors - 1 .. " small ones on the engine pods", "a saw ring behind the drill that spins the other way", "a charge on the tip of every drill" }
+		end,
+		build = function(k, p)
+			local four = p.rotors > 3 -- two pods on each side, above and below a wing
+			local CY, Z, PZ = four and 11 or 9, -5, 6 -- height of the axis, row of the front motor, row where the pods start
+			local front, back = Z + 1, Z + 14
+			local top = CY + 3.5
+			k.meta = { middle = { 0, CY * Grid.Cell + Config.Plot.FirstLayer, 0 } }
+			k:stamp(Heads.borer(k), 0, 0, CY - 7, Z)
+
+			local small, lid, pod, slots = Heads.drill(k), Heads.lid(k), Heads.pod(k, 5), Heads.slots(k)
+			local PODS = four and { { 8, 4 }, { -8, 4 }, { 8, -4 }, { -8, -4 } } or { { 8, 0 }, { -8, 0 } }
+			for i, q in PODS do
+				around(k, pod, 0, q[1], CY + q[2], PZ)
+				around(k, i < p.rotors and small or lid, 0, q[1], CY + q[2], PZ)
+			end
+			local wing = four and 9.5 or 5.5
+			for s = -1, 1, 2 do
+				k:fill(box(s > 0 and 3.5 or -wing, CY - 1.5, PZ - 0.5, s > 0 and wing or -3.5, CY + 1.5, PZ + 3.5), "second")
+			end
+			for x = 4, wing - 0.5 do
+				k:pair("WedgeStd", x, CY, PZ - 1, turn("-Y", "+Z"), "glow")
+			end
+			local guns, rockets = math.min(p.guns, #PODS * 2), p.missiles
+			p.guns = guns
+			for i = 1, #PODS, 2 do
+				local y = CY + PODS[i][2]
+				if guns >= 2 then
+					-- guns on the tip of the wing, beside the drill
+					k:pair("BlockStd", 11, y, PZ + 2, 0, "dark")
+					for v = -1, 1 do
+						k:pair("BlockStd", 12, y + v, PZ + 2, 0, v == 0 and "accent" or "dark")
+					end
+					k:pair("Trail", 12, y, PZ + 3, Grid.turnX("-Z", "+Y"), "glow")
+				end
+				for v = 1, -1, -2 do
+					if guns >= 2 then
+						k:pair("Cylinder", 12, y + v, PZ + 1, Kit.Round, "metal")
+						k:pair("Gun", 12, y + v, PZ, 0, "part")
+						k:pair("Wedge1x2", 12, y + v * 2, PZ + 2, turn(v > 0 and "+Y" or "-Y", "+Z"), "second")
+						guns -= 2
+					end
+					local free = not four or PODS[i][2] * v > 0
+					if free and rockets >= 2 then
+						k:pair("BlockStd", 8, y + v * 3, PZ + 1, 0, "dark")
+						k:pair("BlockStd", 8, y + v * 4, PZ + 1, 0, "dark")
+						k:pair("Wedge1x2", 8, y + v * 4, PZ, turn("-Z", v > 0 and "-Y" or "+Y"), "second")
+						k:pair("Rocket", 8, y + v * 5, PZ + 1, turn(v > 0 and "-Y" or "+Y", "+Z"), "part", ROCKET)
+						rockets -= 2
+					elseif free then
+						k:stamp(slots, Heads.rolled(v > 0 and "+Y" or "-Y"), 8, y, PZ)
+						k:stamp(slots, Heads.rolled(v > 0 and "+Y" or "-Y"), -8, y, PZ)
+					end
+				end
+			end
+
+			-- hull with a bulkhead for the motor in front and the main engines behind
+			k:fill(tube(CY, 3.5, 5, front - 0.5, back + 0.5), "main")
+			k:cut(box(-2.5, CY - 1.5, front + 0.5, 2.5, CY + 1.5, back - 0.5))
+			k:cut(box(-1.5, CY - 2.5, front + 0.5, 1.5, CY + 2.5, back - 0.5))
+			k:put("BlockStd", 0, CY, front, 0, "dark")
+			around(k, Heads.pod(k, 9), 0, 0, CY, back + 1)
+
+			-- cockpit: a canopy on top, just behind the ring; its spine runs down into the fin
+			local function hood(a, b)
+				return { x0 = -1.5, y0 = CY + 2.5, z0 = a, x1 = 1.5, y1 = top + 2, z1 = b, inside = function(x, y, z)
+					local v = y - top
+					return abs(x) <= 1.5 + E and v >= -1 - E and v <= 2 + E and z >= a - E and z <= b + E and abs(x) + v <= 2.5 + E and v <= z + 3.5 + E and v <= (6.5 - z) / 2 + E
+				end }
+			end
+			k:fill(hood(2.5, 6.5), "second")
+			k:fill(hood(-3.5, 2.5), "canopy")
+			k:cut(box(-1.5, CY + 1.5, -0.5, 1.5, CY + 2.5, 2.5))
+			k:cut(box(-0.5, CY + 2.5, -0.5, 0.5, CY + 4.5, 2.5))
+			k:seat(0, CY + 2, 1)
+			k:put("ThrottleDisplay", 0, CY + 2, 0, 0, "part")
+			k:pair("LeverBlock", 1, CY + 2, 0, 0, "part")
+			k:pair("HalfBlock", 1, CY + 2, 1, Designs.under, "plate")
+			k:put("Gyro", 0, CY, 1, 0, "part")
+			Parts.armour(k, -1, CY + 1, -1, 1, CY + 1, 3, "second")
+			Parts.armour(k, -1, CY + 2, -1, 1, CY + 2, -1, "second")
+			Parts.armour(k, -1, CY + 2, 3, 1, CY + 2, 3, "second")
+			Parts.armour(k, -1, CY - 1, front + 1, 1, CY + 1, front + 1, "second")
+			k:fill(Sculpt.planes({ -0.5, top, 4.5, 0.5, top + 4, back + 0.5 }, function(_, y, z)
+				return y - top <= z - 4.5 + E
+			end), "main")
+			k:put("WedgeStd", 0, top + 4.5, back, turn("+Y", "+Z"), "glow")
+			k:stack(1, CY + 4, back - 1, 2)
+
+			-- lift engines under the belly, closed by a slope behind
+			local last = front + (four and 8 or 6)
+			for x = 0, 1 do
+				for z = front, last do
+					lifter(k, x, CY - 4, z)
+				end
+				twins(k, "WedgeStd", x, CY - 4, last + 1, turn("-Y", "-Z"), "glow")
+			end
+
+			-- skids on four legs
+			k:fill(box(3.5, -0.5, -5.5, 4.5, 0.5, 8.5), "plate")
+			k:fill(box(-4.5, -0.5, -5.5, -3.5, 0.5, 8.5), "plate")
+			for s = -1, 1, 2 do
+				k:fill(box(s * 4 - 0.5, 0.5, -3.5, s * 4 + 0.5, CY - 0.5, -2.5), "dark")
+				k:fill(box(s * 4 - 0.5, 0.5, 7.5, s * 4 + 0.5, CY - 1.5, 8.5), "dark")
+			end
+			k:pair("WedgeStd", 4, 0, -6, turn("-Y", "+Z"), "accent")
+			k:pair("WedgeStd", 4, 0, 9, turn("-Y", "-Z"), "accent")
+			-- glowing gills and a pipe along the sides
+			for z = -1, 4 do
+				for s = -1, 1, 2 do
+					local wall = s > 0 and "+X" or "-X"
+					k:put("HalfPlate", s * 4, CY + 1, z, turn(wall, "+Z"), "glow")
+					Parts.pipe(k, s * 4, CY - 1, z, wall, "+Z", z % 3 == 1 and "accent" or "metal")
+				end
+			end
+			k.canvas.tint = function(role, x, y, z)
+				if role == "main" then
+					local v = y - CY
+					if z == front then
+						return (abs(x) + abs(v)) % 2 == 0 and "accent" or "dark" -- warning stripes
+					end
+					return (x == 0 or v == 0) and "second" or role
+				end
+				return role
+			end
+		end,
+	}
+
+	-- Orb: a ball that looks at you. Guns all around shoot through the gap between two saw rings that hang above and below and turn
+	-- against each other.
+	Designs.kinds.orb = {
+		title = "Gun ball shredder",
+		style = "orb",
+		decorate = false,
+		dims = { 18, 14, 18 },
+		knobs = { guns = { 10, 0, 10, 2 }, missiles = { 2, 0, 2, 2 } },
+		goals = { few = { guns = 4, missiles = 0 } },
+		tell = function()
+			return { "guns to three sides that shoot between two saw rings", "the rings spin against each other, so the ball stays calm", "it stands on the lower ring, so fly up first and then start the rings" }
+		end,
+		build = function(k, p)
+			local CY = 7
+			k.meta = { middle = { 0, CY * Grid.Cell + Config.Plot.FirstLayer, 0 } }
+			k:stamp(Heads.cage(k), 0, 0, CY + 3, 0)
+			k:stamp(Heads.cage(k, true), turn("-Y", "-Z"), 0, CY - 3, 0)
+
+			-- the ball: seat in the middle, armour on all sides of it
+			k:fill(Parts.ball(0, CY, 0, 3.5, 5, 6.5), "main")
+			k:cut(box(-1.5, CY - 1.5, -1.5, 1.5, CY + 1.5, 1.5))
+			k:seat(0, CY - 1, 0)
+			k:put("Gyro", 0, CY - 1, 1, 0, "part")
+			k:put("ThrottleDisplay", 0, CY - 1, -1, 0, "part")
+			k:pair("LeverBlock", 1, CY - 1, -1, 0, "part")
+			k:pair("HalfBlock", 1, CY - 1, 0, Designs.under, "plate")
+			Parts.armour(k, -2, CY - 2, -2, 2, CY + 2, 2, "second", function(x, y, z)
+				local u, v, w = abs(x), abs(y - CY), abs(z)
+				return max(u, v, w) == 2 and u + v + w <= 4 and max(u + v, v + w, u + w) <= 3
+			end)
+
+			-- the eye between two racks of guns, homing rockets beside them
+			local left = p.guns
+			k:put("Cylinder 5x5", 0, CY, -4, Kit.Round, "dark")
+			k:put("Cylinder 3x3", 0, CY, -5, Kit.Round, "glow")
+			k:put("Cylinder", 0, CY, -6, Kit.Round, "dark")
+			k:put("HalfBall", 0, CY, -7, Grid.turnX("-Z", "+Y"), "hot")
+			for s = 1, -1, -1 do
+				k:pair("BlockStd", 2, CY + s, -5, 0, s == 0 and "accent" or "second")
+				if s ~= 0 and left >= 2 then
+					k:pair("Cylinder", 2, CY + s, -6, Kit.Round, "metal")
+					k:pair("Gun", 2, CY + s, -7, 0, "part")
+					left -= 2
+				end
+			end
+			if p.missiles >= 2 then
+				k:pair("BlockStd", 3, CY, -5, 0, "dark")
+				k:pair("Rocket", 4, CY, -5, turn("-X", "+Z"), "part", ROCKET)
+			end
+
+			-- wings at the sides: lift engines hang below them, guns look out
+			for s = -1, 1, 2 do
+				k:fill(box(s > 0 and 3.5 or -6.5, CY + 0.5, -2.5, s > 0 and 6.5 or -3.5, CY + 1.5, 2.5), "second")
+			end
+			for z = -2, 2 do
+				lifter(k, 5, CY, z)
+			end
+			for z = 0, 1 do
+				for s = z == 0 and 1 or -1, 1, 2 do
+					k:pair("BlockStd", 6, CY, z * s, 0, "dark")
+					if left >= 2 then
+						k:pair("Cylinder", 7, CY, z * s, Parts.Long["+X"], "metal")
+						k:put("Gun", 8, CY, z * s, turn("+Y", "-X"), "part")
+						k:put("Gun", -8, CY, z * s, turn("+Y", "+X"), "part")
+						left -= 2
+					end
+				end
+			end
+			-- engines behind
+			for x = -1, 1 do
+				for y = -1, 1 do
+					k:put("RocketEngine", x, CY + y, 4, 0, "metal")
+				end
+			end
+			k.canvas.tint = function(role, x, y, z)
+				return role == "main" and abs(x) + abs(y - CY) + abs(z) >= 6 and "accent" or role
 			end
 		end,
 	}
@@ -6068,6 +6796,7 @@ Designs.kinds.jet = {
 
 Designs.blobs, Designs.under, Designs.forward = blobs, UNDER, FORWARD
 import("DesignsShredder")(Designs)
+import("DesignsShredderMore")(Designs)
 import("DesignsLand")(Designs)
 
 -- Every kind lists what can be asked for: knobs = { name = { usual, least, most, step } }, sizes = { smallest, biggest } or nil when it
@@ -6075,6 +6804,11 @@ import("DesignsLand")(Designs)
 -- settle fills in what was left open and keeps everything within what the design can do; notes say what could not be done.
 local NAMES = { rotors = "rotors", blades = "blades", guns = "guns", missiles = "missiles", engines = "engines", wheels = "wheels", turrets = "turrets", propellers = "propellers", legs = "legs", arms = "arms", floors = "floors", seats = "seats", lights = "lamps", armour = "layers of armour" }
 Designs.KnobNames = NAMES
+-- what a design calls its own parts: the rotors of a drill shredder are drills
+function Designs.label(kind, knob)
+	local calls = Designs.kinds[kind] and Designs.kinds[kind].calls
+	return calls and calls[knob] or NAMES[knob] or knob
+end
 function Designs.settle(plan)
 	local kind = Designs.kinds[plan.kind]
 	local p, notes = {}, {}
@@ -6096,7 +6830,7 @@ function Designs.settle(plan)
 		else
 			local fits = math.clamp(round((v - least) / step) * step + least, least, most)
 			if fits ~= v then
-				table.insert(notes, fits == most and v > most and string.format("%d %s is the most this %s can carry, so I used %d", most, NAMES[name] or name, what, most) or string.format("%s come in steps here, so I used %d", NAMES[name] or name, fits))
+				table.insert(notes, fits == most and v > most and string.format("%d %s is the most this %s can carry, so I used %d", most, Designs.label(plan.kind, name), what, most) or string.format("%s come in steps here, so I used %d", Designs.label(plan.kind, name), fits))
 			end
 			p[name] = fits
 		end
@@ -6286,11 +7020,11 @@ add("kind", {
 	shredder = "shredder shredders shred shreds shredding grinder blender chainsaw death_machine mower omni_shredder omni wood_chipper meat_grinder",
 	shredtank = "shredder_tank tank_shredder shredder_tanks",
 	drill = "drill drills lance drill_shredder shredder_drill drilling driller screw corkscrew core_breaker",
-	nova = "nova halo nova_shredder claw claws halo_ring claw_shredder ring_shredder halo_shredder",
+	nova = "advanced_shredder overpowered_shredder op_shredder ultimate_shredder strongest_shredder deadliest_shredder nova halo nova_shredder claw claws halo_ring claw_shredder ring_shredder halo_shredder",
 	hunter = "hunter hunters aimbot ano hunter_shredder aim_shredder seeker homing_shredder aerial_nuisance",
 	swarm = "swarm swarms locust locusts swarm_shredder",
 	fork = "og og_shredder classic_shredder tail_shredder fork_shredder trailer_shredder classic_tail_shredder old_school_shredder",
-	orb = "orb shredder_ball ball_shredder death_ball weapon_ball death_star ball_of_death",
+	orb = "gun_ball gun_balls gunball saw_ball gun_ball_shredder orb shredder_ball ball_shredder death_ball weapon_ball death_star ball_of_death",
 	helicopter = "helicopter helicopters heli helis chopper choppers copter apache attack_helicopter gunship blackhawk black_hawk",
 	submarine = "submarine submarines sub subs uboat u_boat",
 	mech = "mech mechs mecha robot robots gundam transformer walker titan golem",
@@ -6308,7 +7042,7 @@ add("kind", {
 	text = "sign letters banner billboard",
 })
 add("knob", {
-	rotors = "rotor rotors spinner spinners rotor_head rotor_heads blade_wheel blade_wheels drum drums",
+	rotors = "rotor rotors spinner spinners rotor_head rotor_heads blade_wheel blade_wheels drum drums claw claws claw_head claw_heads drills drill_head drill_heads",
 	blades = "blade blades cutter cutters saw saws tooth teeth",
 	guns = "gun guns cannon cannons minigun miniguns machine_gun machine_guns autocannon autocannons barrel barrels",
 	missiles = "missile missiles rocket rockets bomb bombs torpedo torpedoes torpedos",
@@ -6615,7 +7349,7 @@ local VERB = words("make build create design draw generate find give get show wa
 local LEAD = words(SMALL .. " help hi hello hey ai bot i im u we wanna would could will lets let us to be like looking into turn change maybe again")
 local ONTO = words("a an some another the my new one really very super so this that") -- between "make me" and the thing
 local TAIL = words("please pls plz bro bruh dude now rn right thanks thank you ty thx ok okay yk lol fr ngl too instead again asap here there or and with a an the of to for in on at it so then but tho though guys yeah yes as possible really very super thats looks look looking like ever ,")
-local VAGUE = words("thing things stuff something anything everything smth whatever one ones it this that those these kind type style shape cool nice good best better great awesome epic sick insane crazy perfect random real fun different other another next previous new love")
+local VAGUE = words("most overpowered op advanced powerful strong stronger strongest deadly deadliest ultimate unbeatable thing things stuff something anything everything smth whatever one ones it this that those these kind type style shape cool nice good best better great awesome epic sick insane crazy perfect random real fun different other another next previous new love")
 local FRUIT = words("orange lime rose olive gold silver")
 local JOIN = words("with that which who wearing holding riding having has and in on for from like made next")
 
@@ -6798,13 +7532,16 @@ function Talk.read(text, now)
 	end
 
 	-- what kind of build
-	local kind, kindAt = nil, nil
+	local kind, kindAt, shreds = nil, nil, false
+	for _, t in list do
+		shreds = shreds or t.info.kind == "shredder"
+	end
 	for _, name in Talk.Order do
 		for i, t in list do
 			if not kind and t.info.kind == name then
-				-- "4 rockets", "2 jets": things on the build, not the build itself
+				-- "4 rockets", "2 jets": things on the build, not the build itself. But "a shredder with 3 drills" is a drill shredder
 				local before = list[i - 1]
-				if not (t.info.knob and before and before.number) then
+				if not (t.info.knob and before and before.number) or shreds and (name == "drill" or name == "nova") then
 					kind, kindAt = name, i
 				end
 			end
@@ -7029,7 +7766,8 @@ function Talk.read(text, now)
 				continue
 			end
 		end
-		if info.knob and not (i == kindAt) then
+		-- "a shredder with 5 drills" names the kind and the number in one word
+		if info.knob and (i ~= kindAt or i > 1 and list[i - 1].number) then
 			local n
 			for k = i - 1, max(1, i - 4), -1 do
 				if list[k].info.clause or list[k].info.knob then
@@ -12899,9 +13637,9 @@ Session.kindNames = kinds
 local ASKED = { "colours", "camo", "size", "target", "title", "text", "number", "detail", "goal" }
 local function told(plan)
 	local list = {}
-	for name, label in Designs.KnobNames do
+	for name in Designs.KnobNames do
 		if plan.asked and plan.asked[name] and plan[name] then
-			table.insert(list, string.format("%d %s", plan[name], label))
+			table.insert(list, string.format("%d %s", plan[name], Designs.label(plan.kind, name)))
 		end
 	end
 	table.sort(list)
@@ -12937,6 +13675,56 @@ function Session.design(plan)
 	return d
 end
 
+-- What to press to fly and fight, read from the blocks themselves. The key most blocks of a sort have is the one that counts.
+local function controls(bp)
+	local seen = {}
+	local function note(what, key)
+		if type(key) == "string" and key ~= "" then
+			seen[what] = seen[what] or {}
+			seen[what][key] = (seen[what][key] or 0) + 1
+		end
+	end
+	for _, b in bp.blocks do
+		local has = {}
+		for _, s in Facts.settings(b.n) do
+			local v = b.s and b.s[s.name]
+			has[s.name] = v == nil and s.default or v
+		end
+		if Config.Thrust[b.n] then
+			local m = Grid.matrixOf(b)
+			if m[6] < -0.9 then
+				note("up", has["Increase Power"])
+				note("down", has["Decrease Power"])
+			elseif m[9] > 0.9 then
+				note("ahead", has["Increase Power"])
+				note("slower", has["Decrease Power"])
+			end
+		elseif b.n == "MotorBlock" and (has.Speed or 0) > 5 then
+			note("starts what spins", has.Forward)
+		elseif b.n == "Gun" then
+			note("shoots", has.Shoot)
+		elseif b.n == "Rocket" then
+			note("rockets", has.Fire)
+		elseif b.n == "ExplosiveBlock" then
+			note("blows your own build up, so don't touch it", has.Explode)
+		end
+	end
+	local list = {}
+	for _, what in { "up", "down", "ahead", "slower", "starts what spins", "shoots", "rockets", "blows your own build up, so don't touch it" } do
+		local best, most = nil, 0
+		for key, n in seen[what] or {} do
+			if n > most or n == most and key < best then
+				best, most = key, n
+			end
+		end
+		if best then
+			table.insert(list, (best == "MouseButton1" and "a click or tap" or best) .. " " .. what)
+		end
+	end
+	return list
+end
+Session.controls = controls
+
 -- the answer in the chat after a design is ready
 local function present(d, left)
 	local lines = {}
@@ -12953,6 +13741,10 @@ local function present(d, left)
 	end
 	for _, n in d.notes or {} do
 		table.insert(lines, "Note: " .. n .. ".")
+	end
+	local keys = controls(d.bp)
+	if #keys > 0 then
+		table.insert(lines, "Keys: " .. table.concat(keys, ", ") .. ".")
 	end
 	if left and #left > 0 then
 		table.insert(lines, string.format("I don't know what to do with \"%s\", so I left it out.", table.concat(left, ", ")))
@@ -13211,7 +14003,7 @@ local function surprise()
 	return string.format("make me a %s %s", SURPRISE[math.random(#SURPRISE)], list[math.random(#list)])
 end
 
-local HELP = "Type anything, like: make me a dragon, a pirate ship, a banana car. I look for a free Roblox model of it and make it out of blocks. Say another one to see the next.\nMy own designs really fly and drive: %s. There you can add rotors, guns, camo and a name, like: make me a shredder tank with 4 rotors.\nThen change it: make it bigger, paint it black, more detail, less detail, undo."
+local HELP = "Type anything, like: make me a dragon, a pirate ship, a banana car. I look for a free Roblox model of it and make it out of blocks. Say another one to see the next.\nMy own designs really fly and drive: %s. There you can add rotors, guns, camo and a name, like: make me a drill shredder with 5 drills.\nThen change it: make it bigger, paint it black, more detail, less detail, undo."
 
 -- everything typed into the chat ends up here
 function Session.ask(text)
@@ -14281,7 +15073,7 @@ tab("AI Builder", "bot", function(t)
 	b.Position = UDim2.new(1, -80, 0, 0)
 	slot(left, line, 46)
 	local chips = {}
-	for _, e in { { "shredder", "Omni shredder", "make me an omni shredder" }, { "jet", "Stealth jet", "make me a stealth jet" }, { "shredtank", "Shredder tank", "make me a shredder tank with 4 rotors" }, { "helicopter", "Helicopter", "make me an army helicopter with missiles" }, { "mech", "Mech", "make me a mech" } } do
+	for _, e in { { "nova", "Nova shredder", "make me a nova shredder" }, { "drill", "Drill shredder", "make me a drill shredder" }, { "orb", "Gun ball", "make me a gun ball shredder" }, { "shredder", "Omni shredder", "make me an omni shredder" }, { "jet", "Stealth jet", "make me a stealth jet" }, { "shredtank", "Shredder tank", "make me a shredder tank with 4 rotors" }, { "helicopter", "Helicopter", "make me an army helicopter with missiles" }, { "mech", "Mech", "make me a mech" } } do
 		if Designs.kinds[e[1]] and #chips < 3 then
 			table.insert(chips, { e[2], function()
 				Session.ask(e[3])
@@ -14336,6 +15128,7 @@ local function design(t)
 			local k = kind.knobs and kind.knobs[knob]
 			s:SetVisible(k ~= nil)
 			if k then
+				s:SetText((Designs.label(byName[title], knob):gsub("^%l", string.upper)))
 				if k[3] >= s.Min then
 					s:SetMax(k[3])
 					s:SetMin(k[2])
@@ -14733,7 +15526,7 @@ function UI.start(unloaded)
 	end)
 	drawFacts()
 	drawNeeds()
-	Session.say("ai", "Hi! Tell me what to build, for example: make me a shredder tank with 4 rotors. I show it first. Press Guide me when you like it, and I show you step by step how to build it.")
+	Session.say("ai", "Hi! Tell me what to build, for example: make me a nova shredder, a drill shredder with 5 drills, or a dragon. I show it first. Press Guide me when you like it, and I show you step by step how to build it.")
 	task.spawn(function()
 		refreshBuilds()
 		if UI.stopped then
