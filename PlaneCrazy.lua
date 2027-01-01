@@ -10,7 +10,7 @@ __modules["Config"] = function()
 -- Every value that depends on the game's build lives here or in FactsData, with where it came from.
 -- `nil` means unknown; nothing is guessed. What the script learns in the live game wins over all of this.
 return {
-	Version = "1.2.0",
+	Version = "1.3.0",
 	Folder = "PlaneCrazyBuilder",
 	UI = {
 		Base = "https://raw.githubusercontent.com/deividcomsono/Obsidian/",
@@ -86,67 +86,17 @@ return {
 		Owner = "Owner",
 	},
 
-	-- How those scripts write the game's calls. Nothing of it is trusted: Auto tries it on a test block, looks at what it did and keeps
-	-- only what worked. The names are plain ones: small letters, capital I read as l.
-	Calls = {
-		Gap = 0.075, -- seconds between two calls of one kind; a benchmark (pastebin.com/rTrXegZg) measured a cooldown of about 0.07
-		Least = 0.02, -- how far that goes down for calls without a known cooldown, as long as every one has an effect
-		Spelled = { PlaceBIockRegion = true }, -- the spelling those scripts use; the plain one beside it may be a trap
-		place = { "placeblockregion", "placeblock" },
-		paint = { "paint", "paintblock", "paintpart" },
-		material = { "paint", "paintblock", "material", "setmaterial" },
-		set = { "updatevalue", "updateconfig", "setvalue" },
-		delete = { "removeblock", "deleteblock", "destroyblock", "removepart", "deletepart", "delete", "remove" },
-		clear = { "destroyall", "deleteall" }, -- empties the whole plot (niikkzx/Plane-Crazy)
-		-- In a report from version 7639 the names for placing and deleting are gone and two calls have random ones ("qUyp_", "[_tRV").
-		-- Which is which shows in the words beside them in the game's own script. BuildSuccess1, BuildFail1, DeleteBlock and DeleteFail
-		-- are in the build menu of that report, the rest is assumed.
-		Hints = {
-			place = { "buildsuccess", "buildfail", "placeblock" }, delete = { "deleteblock", "deletefail", "removeblock" },
-			paint = { "paint", "color" }, material = { "material" }, set = { "updatevalue", "config" },
-		},
-		-- What the paint call gets for a material in scripts from 2021. Which letter is which material is not written anywhere, so
-		-- that is read from the test block.
-		Letters = { "g", "c", "w", "e", "m", "t", "v", "d", "f", "s", "n", "z", "i", "x", "Default" },
-		-- Numbers of five types in a copier from 2023 (niikkzx/Plane-Crazy). Only used when the game's own list can't be read.
-		Numbers = { BlockStd = 1, WedgeStd = 7, CornerWedgeStd = 14, MotorBlock = 12, MotorBlock2 = 148 },
-	},
-	-- TOOL BEGIN
-	-- The game's own build tool, driven through its buttons for when direct calls are refused. Where the names come from: [S] a public
-	-- script that builds with it on a computer (github.com/Yatharth-arora123/PlaneCrazy2, 15 November 2026), [R] a report from a phone
-	-- with version 7639. ASSUMED = nobody has seen it yet; the script checks what each step did and never clicks on a guess.
-	Tool = {
-		Gui = "BuildGUI2", -- [S] [R]
-		Toolbar = "Toolbar", -- [S] [R]
-		Buttons = { build = "BuildButton", delete = "DeleteButton", paint = "PaintButton" }, -- [S] [R]
-		Bindables = "Bindables", -- [S] [R]
-		Pressed = { build = "BuildPressed", paint = "PaintPressed", delete = "DeletePressed" }, -- [R], the last one ASSUMED
-		Colour = "ColorChanged", -- a Bindable that takes the colour to paint with [S]
-		-- open while that mode is on: the first two [S]; the third is there [R], that it opens is ASSUMED
-		Menus = { build = "BuildMenu", paint = "ColorMenu", delete = "DeleteMenu" },
-		Pages = "LeftNavigation", -- one button per category in the BuildMenu [S]
-		Pick = "SelectBlockFromID", -- a function that the numbered buttons of the BuildMenu hold [S]
-		Sizes = { "ResizeMenu", "Container" }, -- with Label, Left and Right [S]
-		List = { "modules", "blockdef" }, -- plain names of the game's list of blocks in ReplicatedStorage [S] [R]
-		Objects = "BuildObjects", -- in the camera; the ghost block is the model in it that is called like a block [S] [R]
-		-- the buttons that turn a block on a phone [R]; which of the two takes the finger is tried out
-		TurnBox = "MobileBuildButtons",
+	-- Building by hand with help: the script only looks at the game's own build tool, it never uses it. Where the names come from: [S] a public
+	-- script (github.com/Yatharth-arora123/PlaneCrazy2, 15 November 2026), [R] a report from a phone with version 7639.
+	Hand = {
+		Objects = "BuildObjects", -- in the camera; the block in the player's hand is the model in it that is called like a block [S] [R]
+		TurnBox = "MobileBuildButtons", -- holds the buttons that turn a block on a phone [R]
 		TurnGuis = { "BuildGUI2", "BuildGui" },
-		Turns = { R = { "ButtonR", "R" }, T = { "ButtonT", "T" }, Y = { "ButtonY", "Y" } },
-		-- degrees around the axes of the world: R and T [S], Y ASSUMED. Only a first guess, each press is measured.
-		Spin = { R = { 0, 90, 0 }, T = { 90, 0, 0 }, Y = { 0, 0, 90 } },
-
-		-- my own numbers
-		View = 1, -- degrees, the smallest field of view; every point of the screen then looks at the same cell
-		Far = { 4.5, 2.4, 9 }, -- studs from the side a block goes on; the script [S] uses 4.5 too
-		Look = { 4.5, 2.4, 0.4 }, -- studs from a block to delete or paint; the last one looks from inside its neighbour
-		Fit = 0.15, -- how far off the ghost block may stand, in studs
-		Presses = 16, -- of the turn buttons for one block
-		Most = 10, -- seconds spent on aiming one block
-		Rest = 3, -- seconds without a new job until camera and build mode go back by themselves
-		Wait = { mode = 1, pick = 0.6, ghost = 1, turn = 0.6, block = 4, gone = 2.5, colour = 1.5 }, -- seconds
+		Turns = { R = { "ButtonR" }, T = { "ButtonT" }, Y = { "ButtonY" } },
+		-- Degrees around the axes of the world [S]. Only a first guess, what a button really does is seen when the player taps it. What Y does
+		-- is written nowhere, so it is only used once it was seen.
+		Spin = { R = { 0, 90, 0 }, T = { 90, 0, 0 } },
 	},
-	-- TOOL END
 }
 end
 __modules["FactsData"] = function()
@@ -6700,8 +6650,8 @@ end
 return Talk
 end
 __modules["Game"] = function()
--- What the live game says about itself: its own list of block types with their numbers, the shape of every type, and the names of
--- its calls. Builds of other players lose the names of their blocks on this phone, so those are recognised by their parts.
+-- What the live game says about itself: its own list of block types and the shape of every type. Builds of other players lose the names of
+-- their blocks on this phone, so those are recognised by their parts.
 local Config = import("Config")
 local Facts = import("Facts")
 local Grid = import("Grid")
@@ -6739,229 +6689,6 @@ function Game.children(parent, wanted)
 		out[i] = pair[1]
 	end
 	return out
-end
-
-local function calls()
-	local out = {}
-	for _, d in Storage:GetDescendants() do
-		if d.ClassName == "RemoteEvent" or d.ClassName == "RemoteFunction" then
-			table.insert(out, d)
-		end
-	end
-	return out
-end
-
--- the call with one of these plain names, the first name that exists wins
-function Game.call(wanted)
-	local all = calls()
-	for _, name in wanted do
-		local best, most = nil, -1
-		for _, d in all do
-			if Game.plain(d.Name) == name then
-				local score = (Config.Calls.Spelled[d.Name] and 4 or d.Name:lower() ~= name and 2 or 0) + (d.Parent and Game.plain(d.Parent.Name) == "remotes" and 1 or 0)
-				if score > most then
-					best, most = d, score
-				end
-			end
-		end
-		if best then
-			return best
-		end
-	end
-	return nil
-end
-
--- Calls without a real name -------------------------------------------------------------------------------------------------------
-local function odd(name)
-	if name:find("[%[%]\\^_`]") and #name <= 8 then
-		return true
-	end
-	-- "aXcDe": letters are left over when all capitalised words are taken out
-	return #name == 5 and not name:find("^%l+$") and name:gsub("%u%l+", "") ~= ""
-end
-
--- some things of the client may not be looked at, so both ask carefully
-local function about(v)
-	return v.ClassName, v.Name
-end
-local function isCall(v)
-	if typeof(v) ~= "Instance" then
-		return false
-	end
-	local ok, class = pcall(about, v)
-	return ok and (class == "RemoteFunction" or class == "RemoteEvent")
-end
-
--- [target] = the functions of the game that hold it, directly or in a table; nil when the executor can't look into functions.
--- meet(call) is asked about every other call they hold, true makes it a target too
-local function holders(targets, meet)
-	local read = (debug :: any).getupvalues or getupvalues
-	local ok, all = pcall(getgc or error)
-	if not (ok and read and type(all) == "table") then
-		return nil
-	end
-	local own, seen, out = debug.info(1, "s"), {}, {}
-	local function inside(t)
-		if seen[t] == nil then
-			local hits, n = false, 0
-			pcall(function()
-				for k, v in next, t do
-					n += 1
-					if n > 300 then
-						break
-					end
-					if targets[v] or meet and isCall(v) and meet(v) then
-						hits = hits or {}
-						hits[v] = tostring(k)
-					end
-				end
-			end)
-			seen[t] = hits
-		end
-		return seen[t]
-	end
-	for i, f in all do
-		if type(f) == "function" and (not islclosure or islclosure(f)) and debug.info(f, "s") ~= own then
-			local fine, values = pcall(read, f)
-			for _, v in fine and type(values) == "table" and values or {} do
-				local direct = targets[v] or meet and isCall(v) and meet(v)
-				for target, field in direct and { [v] = "" } or type(v) == "table" and inside(v) or {} do
-					out[target] = out[target] or {}
-					table.insert(out[target], { f = f, values = values, field = field })
-				end
-			end
-		end
-		if i % 200 == 0 then
-			Game.breathe()
-		end
-	end
-	return out
-end
-
--- the words in and around a function: its name, its texts and the things it holds
-local function wordsOf(use, into)
-	local function add(w)
-		if type(w) == "string" and #w > 2 and #w < 40 and not into[w] then
-			into[w] = true
-			table.insert(into, w)
-		end
-	end
-	add(debug.info(use.f, "n"))
-	add((debug.info(use.f, "s") or ""):match("[^%.]+$"))
-	add(use.field)
-	for _, v in use.values do
-		if typeof(v) == "Instance" then
-			local ok, _, name = pcall(about, v)
-			add(ok and name)
-		end
-	end
-	local read = (debug :: any).getconstants or getconstants
-	local ok, list = pcall(read or error, use.f)
-	for _, w in ok and type(list) == "table" and list or {} do
-		add(w)
-	end
-end
-
--- every call with a random name: { remote, words, near, used }
-local nameless, looked = {}, -math.huge
-local function withoutName()
-	if os.clock() - looked < 60 then
-		return nameless
-	end
-	nameless, looked = {}, os.clock()
-	local targets, known = {}, {}
-	local function target(d, hidden)
-		targets[d] = { remote = d, words = {}, near = {}, used = false, hidden = hidden }
-		table.insert(nameless, targets[d])
-	end
-	for _, d in calls() do
-		known[d] = true
-		if odd(d.Name) then
-			target(d)
-		end
-	end
-	-- the game may also keep a call where nobody can list it. Such a one only counts when the words beside it are clear
-	local ok, uses = pcall(holders, targets, function(d)
-		if not known[d] then
-			known[d] = true
-			target(d, true)
-		end
-		return targets[d] ~= nil
-	end)
-	Game.trouble = not ok and tostring(uses) or nil
-	if not ok or not uses then
-		return nameless
-	end
-	-- the telling words are often one step further, in what calls that function
-	local through = {}
-	for remote, list in uses do
-		targets[remote].used = true
-		for _, use in list do
-			wordsOf(use, targets[remote].words)
-			through[use.f] = through[use.f] or {}
-			table.insert(through[use.f], targets[remote])
-		end
-	end
-	local fine, around = pcall(holders, through)
-	for f, list in fine and around or {} do
-		for _, use in list do
-			for _, c in through[f] do
-				wordsOf(use, c.near)
-			end
-		end
-	end
-	return nameless
-end
-
-local function hints(c, action)
-	local n = 0
-	for _, hint in Config.Calls.Hints[action] do
-		for list, weight in { [c.words] = 2, [c.near] = 1 } do
-			for i = 1, #list do
-				if Game.plain(list[i]):find(hint, 1, true) then
-					n += weight
-					break
-				end
-			end
-		end
-	end
-	return n
-end
-
--- Every call that may do this, the likeliest first, and how many of them are clear from their name or from the game's own script.
--- taken = calls that do something else already
-function Game.callsFor(action, taken)
-	local out = {}
-	local named = Game.call(Config.Calls[action])
-	if named and not (taken and taken[named]) then
-		table.insert(out, named)
-	end
-	local list, anyUsed, rest = withoutName(), false, {}
-	for _, c in list do
-		anyUsed = anyUsed or c.used and not c.hidden
-	end
-	local sure = #out
-	local answers = action == "place" or action == "delete"
-	for i, c in list do
-		local mine, other = hints(c, action), 0
-		for _, action2 in { "place", "delete" } do
-			other = max(other, action2 ~= action and hints(c, action2) or 0)
-		end
-		-- what the game itself never uses is a decoy, and what clearly does something else is left alone
-		local clear = mine > other
-		local fits = (c.used == anyUsed or clear) and not (mine == 0 and other > 0) and (answers or c.remote.ClassName == "RemoteEvent")
-		if fits and (c.remote.Parent or c.hidden) and (clear or not c.hidden) and not (taken and taken[c.remote]) then
-			sure += clear and 1 or 0
-			table.insert(rest, { c.remote, (clear and 100 or 0) + mine + (answers and c.remote.ClassName == "RemoteFunction" and 0.5 or 0) - i * 0.001 })
-		end
-	end
-	table.sort(rest, function(a, b)
-		return a[2] > b[2]
-	end)
-	for _, pair in rest do
-		table.insert(out, pair[1])
-	end
-	return out, sure
 end
 
 -- the type behind a name; a second block of a type can be called "Wing1x1 2"
@@ -7283,24 +7010,6 @@ local function names(root, most, deep)
 	return table.concat(out, ", ")
 end
 
--- The lines of the game's build script that send something, for executors that can show code. Can take a while on a phone, so it is only
--- asked for when nothing worked. nil when it can't be shown
-function Game.lines()
-	local show: any = decompile
-	local gui = Players.LocalPlayer:FindFirstChild("PlayerGui")
-	local script = gui and gui:FindFirstChild("LocalBuildScript", true)
-	local text = show and script and careful(function()
-		return show(script)
-	end, "string", 20)
-	local sends = {}
-	for line in (text or ""):gmatch("[^\n]+") do
-		if #sends < 70 and (line:find("InvokeServer", 1, true) or line:find("FireServer", 1, true)) then
-			table.insert(sends, "   " .. line:gsub("^%s+", ""):sub(1, 170))
-		end
-	end
-	return #sends > 0 and Game.anonymous("lines of the build script that send something:\n" .. table.concat(sends, "\n")) or nil
-end
-
 function Game.report()
 	local out = {}
 	local function add(text, ...)
@@ -7311,34 +7020,8 @@ function Game.report()
 		n += 1
 	end
 	add("the game's block list: %s, %d numbers, %d shapes", Game.from, n, Game.learned)
-	local groups, order = {}, {}
-	for _, d in calls() do
-		local where = d.Parent.Name
-		if not groups[where] then
-			groups[where] = {}
-			table.insert(order, where)
-		end
-		table.insert(groups[where], d.Name .. (d.ClassName == "RemoteFunction" and "()" or ""))
-	end
-	for _, where in order do
-		add("calls in %s: %s", where, table.concat(groups[where], ", "):sub(1, 5000))
-	end
-	local function some(words)
-		return table.concat(words, " ", 1, min(45, #words))
-	end
-	local shy, list = 0, withoutName()
-	if Game.trouble then
-		add("the game's own script can't be read: %s", Game.trouble)
-	end
-	for _, c in list do
-		shy += c.hidden and 1 or 0
-		if c.hidden and shy > 12 then
-			continue
-		end
-		add("call without a name %s (%s), %s: %s / %s", c.remote.Name, c.remote.ClassName, c.hidden and "hidden" or c.used and "used by the game" or "no use found", some(c.words), some(c.near))
-	end
 	add("in the world: %s", names(workspace, 60))
-	-- the game's own build tool, in case its calls can't be used directly
+	-- the game's own build tool, which the guide looks at
 	pcall(function()
 		for _, gui in Players.LocalPlayer.PlayerGui:GetChildren() do
 			if gui.Name:lower():find("build") then
@@ -7347,14 +7030,6 @@ function Game.report()
 		end
 		local ghosts = workspace.CurrentCamera:FindFirstChild("BuildObjects")
 		add("ghost of the build tool: %s", ghosts and names(ghosts, 5) or "none")
-		local list = getconnections and getconnections(Players.LocalPlayer:GetMouse().Button1Down)
-		add("listeners on the mouse button: %s", list and tostring(#list) or "can't be read")
-		local read = (debug :: any).getupvalues or getupvalues
-		for _, c in list and read and list or {} do
-			local words = {}
-			wordsOf({ f = c.Function, values = read(c.Function) }, words)
-			add("   its words: %s", some(words))
-		end
 	end)
 	local strange = {}
 	for mark, count in Game.strange do
@@ -7382,967 +7057,6 @@ function Game.anonymous(text)
 end
 
 return Game
-end
-__modules["Tool"] = function()
--- Drives the game's own build tool, for when the game refuses direct calls: its menu picks the block, its buttons turn it, the camera
--- brings its ghost block to the right cell and its own click handler sends the call. Nobody has to touch the screen, and it does not
--- matter where the pointer is: with a field of view of one degree every point of the screen looks at the same cell.
--- A click only happens once the ghost block stands still at the wanted place with the wanted turn.
-local Builder = import("Builder")
-local Config = import("Config")
-local Game = import("Game")
-local Grid = import("Grid")
-local Sculpt = import("Sculpt")
-local World = import("World")
-
-local Players, Run, Storage = game:GetService("Players"), game:GetService("RunService"), game:GetService("ReplicatedStorage")
-local me = Players.LocalPlayer
-local N = Config.Tool
-local abs, min = math.abs, math.min
-
-local Tool = {
-	log = {}, -- the last steps and what came of them, for the report
-}
-local function note(text, ...)
-	table.insert(Tool.log, string.format(text, ...))
-	if #Tool.log > 60 then
-		table.remove(Tool.log, 1)
-	end
-end
-
-local LOST = "The game's ghost block does not go where I look."
-local NONE = "The game shows no ghost block."
-local CLOSED = {
-	build = "The game's build mode does not come on.",
-	delete = "The game's delete mode does not come on.",
-	paint = "The game's paint mode does not come on.",
-}
-
--- Small things -------------------------------------------------------------------------------------------------------------------
-local function child(parent, ...)
-	for _, name in { ... } do
-		parent = parent and parent:FindFirstChild(name)
-	end
-	return parent
-end
-local function screens()
-	return me:FindFirstChildWhichIsA("PlayerGui")
-end
-local function menu(...)
-	return child(screens(), N.Gui, ...)
-end
-local function open(mode)
-	local m = menu(N.Menus[mode])
-	local ok, visible = pcall(function()
-		return m.Visible
-	end)
-	return ok and visible == true
-end
-local function camera()
-	return workspace.CurrentCamera
-end
-
--- asks every frame until it gets something true
-local function till(test, limit)
-	local finish = os.clock() + limit
-	while true do
-		local got = test()
-		if got or os.clock() > finish then
-			return got
-		end
-		task.wait()
-	end
-end
-local function frames(n)
-	for _ = 1, n do
-		task.wait()
-	end
-end
-
--- the game's functions behind a signal
-local function links(signal)
-	local out = {}
-	local ok, list = pcall(getconnections, signal)
-	for _, link in ok and list or {} do
-		local fine, fn = pcall(function()
-			return link.Function
-		end)
-		if fine and type(fn) == "function" then
-			table.insert(out, fn)
-		end
-	end
-	return out
-end
--- does what the signal would do; each function gets a thread of its own because some of them wait
-local function run(signal)
-	local list = links(signal)
-	for _, fn in list do
-		task.spawn(function()
-			pcall(fn)
-		end)
-	end
-	if #list == 0 and firesignal then
-		return (pcall(firesignal, signal))
-	end
-	return #list > 0
-end
-
--- the events of a button that the game listens to
-local EVENTS = { "MouseButton1Click", "Activated", "MouseButton1Down", "TouchTap" }
-local function eventsOf(button)
-	local out = {}
-	for _, event in button and EVENTS or {} do
-		local ok, signal = pcall(function()
-			return button[event]
-		end)
-		if ok and signal and #links(signal) > 0 then
-			table.insert(out, signal)
-		end
-	end
-	return out
-end
-local function press(button)
-	local signal = eventsOf(button)[1]
-	if not signal and button and firesignal and button:IsA("GuiButton") then
-		signal = button.MouseButton1Click
-	end
-	return signal ~= nil and run(signal)
-end
-
-local function click()
-	local mouse = me:GetMouse()
-	local ok = run(mouse.Button1Down)
-	-- let go again, or a tool that builds while the finger is down goes on building
-	task.wait()
-	run(mouse.Button1Up)
-	return ok
-end
-
--- The ghost block ----------------------------------------------------------------------------------------------------------------
-local function ghost()
-	local box = child(camera(), N.Objects)
-	for _, c in box and box:GetChildren() or {} do
-		if c:IsA("Model") and Game.typeName(c.Name) then
-			return c
-		end
-	end
-	return nil
-end
-local function holding(name)
-	local g = ghost()
-	return g ~= nil and Game.typeName(g.Name) == name
-end
-
-local function fits(row, b)
-	return row.n == b.n and row.r ~= nil and abs(row.x - b.x) < N.Fit and abs(row.y - b.y) < N.Fit and abs(row.z - b.z) < N.Fit and Builder.sameTurn(b, row)
-end
-
--- waits until the ghost block stands still. `right` tells whether it is where it should be; if it is not, it gets some more time.
--- Gives back how it stands on my plot, nil when there is none or it never stops.
-local function settled(plot, limit, right)
-	local finish, last, still, since = os.clock() + limit, nil, 0, 0
-	repeat
-		task.wait()
-		local g = ghost()
-		local row = g and Builder.rowOf(g, plot)
-		if row and row.r and last and row.n == last.n and row.r == last.r and abs(row.x - last.x) + abs(row.y - last.y) + abs(row.z - last.z) < 0.01 then
-			still += 1
-			if still >= 2 and right(row) or still >= 4 and os.clock() - since > 0.2 then
-				return row
-			end
-		else
-			still, since = 0, os.clock()
-		end
-		last = row
-	until os.clock() > finish
-	return still >= 2 and last or nil
-end
-
--- Modes --------------------------------------------------------------------------------------------------------------------------
-local start, pressed = nil, nil -- the mode the player had, the button I pressed last
-
--- A click in delete or paint mode is safe only when it can't build: the build menu is closed or there is no ghost block.
-local function shows(mode)
-	local building = open("build")
-	if mode == "build" then
-		return building or ghost() ~= nil
-	end
-	local safe = not building or ghost() == nil
-	return safe and (open(mode) or mode == "delete" and pressed == mode and ghost() == nil)
-end
-local function current()
-	for _, mode in { "paint", "delete", "build" } do
-		if shows(mode) then
-			return mode
-		end
-	end
-	return "none"
-end
-local function enter(mode)
-	start = start or current()
-	if shows(mode) then
-		return true
-	end
-	for i, way in {
-		function()
-			return press(menu(N.Toolbar, N.Buttons[mode]))
-		end,
-		function()
-			local door = menu(N.Bindables, N.Pressed[mode])
-			return door ~= nil and pcall(function()
-				door:Fire()
-			end)
-		end,
-	} do
-		if way() then
-			pressed = mode
-			task.wait(0.1)
-			local on = till(function()
-				return shows(mode)
-			end, N.Wait.mode)
-			note("%s mode by the %s: %s", mode, i == 1 and "button" or "bindable", on and "on" or "not on")
-			if on then
-				return true
-			end
-		end
-	end
-	return false, CLOSED[mode]
-end
-
--- Picking a block ----------------------------------------------------------------------------------------------------------------
-local byNumber = nil -- the game's function that picks a block by its number
-
-local function numbered(wanted)
-	local out = {}
-	local box = menu(N.Menus.build)
-	for _, d in box and box:GetDescendants() or {} do
-		if tonumber(d.Name) and d:IsA("GuiButton") and (not wanted or d.Name == tostring(wanted)) then
-			table.insert(out, d)
-		end
-	end
-	return out
-end
-local function selector()
-	local look = debug.getupvalues or getupvalues
-	if byNumber or not look then
-		return byNumber
-	end
-	for i, button in numbered() do
-		if i > 12 then
-			break
-		end
-		for _, signal in eventsOf(button) do
-			for _, fn in links(signal) do
-				local ok, inside = pcall(look, fn)
-				for _, v in ok and type(inside) == "table" and inside or {} do
-					local pick = type(v) == "table" and rawget(v, N.Pick)
-					if type(pick) == "function" then
-						byNumber = pick
-						return pick
-					end
-				end
-			end
-		end
-	end
-	return nil
-end
-local function choose(id)
-	local pick = selector()
-	if pick then
-		task.spawn(function()
-			pcall(pick, id)
-		end)
-		return true
-	end
-	return press(numbered(id)[1])
-end
-
-local blocks = nil -- the game's list of blocks, for pages and sizes
-local function list()
-	if blocks then
-		return blocks
-	end
-	local module = Game.children(Game.children(Storage, N.List[1])[1], N.List[2])[1]
-	local function load()
-		local ok, got = pcall(function()
-			return (require :: any)(module)
-		end)
-		return ok and type(got) == "table" and got or nil
-	end
-	blocks = module and load()
-	if module and not blocks and setthreadidentity then
-		-- some executors may only do this the way the game's own scripts do
-		local before = getthreadidentity and getthreadidentity() or 8
-		setthreadidentity(2)
-		blocks = load()
-		setthreadidentity(before)
-	end
-	blocks = blocks or {}
-	return blocks
-end
--- the block that this one is a size of: its number, all its sizes and which one it is
-local function family(id)
-	for base, row in list() do
-		local sizes = type(row) == "table" and not rawget(row, "SkipThis") and rawget(row, "ModelSizes")
-		for i, size in type(sizes) == "table" and sizes or {} do
-			if type(size) == "table" and (size.ID or base) == id then
-				return base, sizes, i
-			end
-		end
-	end
-	return nil
-end
-local function plain(text)
-	return (tostring(text or ""):gsub("<[^>]+>", ""):lower():gsub("%s+", ""))
-end
-local function resize(name, sizes, wanted)
-	local box = menu(table.unpack(N.Sizes))
-	for _ = 1, box and #sizes + 1 or 0 do
-		if holding(name) then
-			return true
-		end
-		local label, now = box:FindFirstChild("Label"), nil
-		for i, size in sizes do
-			if label and plain(size.Name) == plain(label.Text) then
-				now = i
-			end
-		end
-		local before = ghost()
-		local called = before and before.Name
-		if not press(box:FindFirstChild(now and now > wanted and "Left" or "Right")) then
-			return false
-		end
-		till(function()
-			local g = ghost()
-			return g and g.Name ~= called
-		end, 0.35)
-	end
-	return holding(name)
-end
-
-local function pick(name)
-	if holding(name) then
-		return true
-	end
-	if not next(Game.numbers) then
-		Game.look()
-	end
-	local id = Game.numbers[name] or Config.Calls.Numbers[name]
-	if not id then
-		return false, "The game's list has no such block."
-	end
-	local base, sizes, i = family(id)
-	local row = list()[base or id]
-	local pages = menu(N.Menus.build, N.Pages)
-	for _, page in pages and type(row) == "table" and pages:GetChildren() or {} do
-		if page.Name:lower() == tostring(row.Category):lower() and press(page) then
-			task.wait(0.15)
-			break
-		end
-	end
-	-- asked for once only: a block that is not mine opens a shop window instead
-	if not choose(base or id) then
-		return false, "I can't find the blocks in the game's build menu."
-	end
-	if base then
-		local kin = {}
-		for other, number in Game.numbers do
-			for _, size in sizes do
-				kin[other] = kin[other] or (size.ID or base) == number
-			end
-		end
-		till(function()
-			local g = ghost()
-			return g and kin[Game.typeName(g.Name)]
-		end, N.Wait.pick)
-		if resize(name, sizes, i) or ghost() and choose(id) and till(function()
-			return holding(name)
-		end, N.Wait.pick) then
-			return true
-		end
-	elseif till(function()
-		return holding(name)
-	end, N.Wait.pick) then
-		return true
-	end
-	local g = ghost()
-	note("picked %s, number %d%s, by %s: the ghost block is %s", name, id, base and ", a size of " .. base or "", byNumber and N.Pick or "its button", g and g.Name or "missing")
-	return false, "The game does not hand out this block. It may have to be bought first."
-end
-
--- Aiming -------------------------------------------------------------------------------------------------------------------------
-local saved, pose, hold = nil, nil, nil -- the player's camera, mine, and what keeps mine
-local view, good = N.View, N.View -- the field of view in use and the one that worked last
-local fought, theirs = false, nil -- the client changes the field of view all the time, and to what
-local late = math.huge -- when to give up on the block I am at
-
-local function keep(step)
-	local c = camera()
-	if not pose or not c then
-		return
-	end
-	if c.CameraType ~= Enum.CameraType.Scriptable then
-		c.CameraType = Enum.CameraType.Scriptable
-	end
-	if abs(c.FieldOfView - view) > 0.01 then
-		if step then
-			fought, theirs = true, c.FieldOfView
-		end
-		c.FieldOfView = view
-	end
-	if c.CFrame ~= pose then
-		c.CFrame = pose
-	end
-end
-
--- looks at a point from the side `n`, `far` studs away
-local function aim(at, n, far)
-	local c = camera()
-	if not saved then
-		saved = { camera = c, FieldOfView = c.FieldOfView, CameraSubject = c.CameraSubject, CFrame = c.CFrame, CameraType = c.CameraType }
-	end
-	local from = at + n * far
-	local look = CFrame.lookAt(from, at, abs(n.Y) > 0.9 and Vector3.zAxis or Vector3.yAxis)
-	pose = look
-	keep()
-	-- turned so that the line through the pointer meets that point straight on, wherever on the screen the pointer is
-	local ok, along = pcall(function()
-		local mouse = me:GetMouse()
-		return look:VectorToObjectSpace(c:ViewportPointToRay(mouse.X, mouse.Y).Direction)
-	end)
-	if ok and along.Z < -0.2 then
-		pose = CFrame.new(from) * look.Rotation * CFrame.lookAt(Vector3.zero, along):Inverse()
-		keep()
-	end
-	hold = hold or Run.RenderStepped:Connect(keep)
-	fought = false
-	-- for a client that only looks when the pointer moves
-	for _, fn in links(me:GetMouse().Move) do
-		task.spawn(function()
-			pcall(fn)
-		end)
-	end
-end
--- the field of view of the client, for when it does not keep mine
-local function wide()
-	return theirs or saved and saved.FieldOfView or camera().FieldOfView
-end
-
-local function cast(from, to)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { child(camera(), N.Objects) }
-	return workspace:Raycast(from, to - from, params)
-end
-
-local SIDES = { { 0, 1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, -1, 0 } }
-local home = nil -- where my blocks are, from the last one that appeared
-
-local function mine(inst)
-	local folder, node = World.mine().home or home, inst.Parent
-	if folder and inst:IsDescendantOf(folder) then
-		return true
-	end
-	while node and node.Name ~= me.Name do
-		node = node.Parent
-	end
-	return node ~= nil and node ~= me.Character
-end
-
--- the sides this block can be put on: the floor, or a block of mine that touches it. The best ones first.
-local function sidesOf(b, plot)
-	local cells, own, out = Sculpt.cellsOf(b), {}, {}
-	for _, c in cells do
-		own[Sculpt.cellKey(c[1], c[2], c[3])] = true
-	end
-	local o, first = World.offset or { 0, 0, 0 }, Config.Plot.FirstLayer
-	for _, s in SIDES do
-		local n, low = plot.frame:VectorToWorldSpace(Vector3.new(s[1], s[2], s[3])), math.huge
-		for _, c in cells do
-			low = min(low, c[1] * s[1] + c[2] * s[2] + c[3] * s[3])
-		end
-		for _, c in cells do
-			if not own[Sculpt.cellKey(c[1] - s[1], c[2] - s[2], c[3] - s[3])] then
-				local x, y, z = c[1] * Grid.Cell, c[2] * Grid.Cell + first, c[3] * Grid.Cell
-				local middle = plot.frame * Vector3.new(x + o[1], y + o[2], z + o[3])
-				local hit = cast(middle, middle - n * 2.4)
-				local ground = s[2] == 1 and c[2] == 0
-				if ground and not hit then
-					hit = { Position = middle - n * (Grid.Cell / 2), Normal = n, Instance = plot.part }
-				end
-				if hit and (ground or hit.Instance == plot.part or mine(hit.Instance)) then
-					local slope = hit.Normal:Dot(n) < 0.99
-					local inner = c[1] * s[1] + c[2] * s[2] + c[3] * s[3] - low -- the block would reach past that side
-					local off = abs(x - b.x) + abs(y - b.y) + abs(z - b.z)
-					table.insert(out, { at = hit.Position, n = n, s = s, worth = (slope and 100 or 0) + inner * 50 + off + (s[2] == 1 and 0 or 2) })
-				end
-			end
-		end
-	end
-	table.sort(out, function(a, c)
-		return a.worth < c.worth
-	end)
-	return out
-end
-
--- Turning ------------------------------------------------------------------------------------------------------------------------
-local KEYS = { "R", "T", "Y" }
-local spin, spinFor = {}, nil -- [button] = the turn it adds, for this plot
-local sure = {} -- [button] = I have seen it do that
-local ways, way, missed = nil, {}, {} -- how to press each button, the one in use, how often it did nothing
-
-local function prepare(plot)
-	if spinFor ~= plot.part then
-		spinFor = plot.part
-		table.clear(sure)
-		for _, key in KEYS do
-			local a, f = N.Spin[key], plot.frame.Rotation
-			local code, off = Grid.turnOf(World.rows(f:Inverse() * CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3])) * f))
-			spin[key] = code and off < 0.02 and code or nil
-		end
-	end
-	if ways then
-		return
-	end
-	ways = {}
-	local boxes = {}
-	for _, name in N.TurnGuis do
-		local gui = child(screens(), name)
-		for _, d in gui and gui:GetDescendants() or {} do
-			if d.Name == N.TurnBox then
-				table.insert(boxes, d)
-			end
-		end
-	end
-	for _, key in KEYS do
-		local out = {}
-		for _, box in boxes do
-			for _, name in N.Turns[key] do
-				for _, signal in eventsOf(box:FindFirstChild(name)) do
-					table.insert(out, function()
-						run(signal)
-					end)
-				end
-			end
-		end
-		table.insert(out, function()
-			pcall(function()
-				local keys = (game :: any):GetService("VirtualInputManager")
-				keys:SendKeyEvent(true, Enum.KeyCode[key], false, game)
-				task.wait(0.05)
-				keys:SendKeyEvent(false, Enum.KeyCode[key], false, game)
-			end)
-		end)
-		ways[key], way[key], missed[key] = out, 1, 0
-	end
-end
-
--- the fewest presses from a turn to one that looks like the wanted one: the buttons, and the turn that comes out
-local function plan(b, from)
-	local seen, line, i = { [from] = true }, { { from, {} } }, 1
-	while line[i] do
-		local code, keys = line[i][1], line[i][2]
-		if Builder.sameTurn(b, { n = b.n, r = code }) then
-			return keys, code
-		end
-		for _, key in KEYS do
-			local to = spin[key] and ways[key][way[key]] and Grid.combine(spin[key], code)
-			if to and not seen[to] then
-				seen[to] = true
-				local more = table.clone(keys)
-				table.insert(more, key)
-				table.insert(line, { to, more })
-			end
-		end
-		i += 1
-	end
-	return nil
-end
-
-local function turn(b, plot, row)
-	prepare(plot)
-	for _ = 1, N.Presses do
-		if Builder.sameTurn(b, row) then
-			return row
-		end
-		local keys, goal = plan(b, row.r)
-		if not keys or os.clock() > late then
-			break
-		end
-		-- all at once when I know every button, else one to see what it does
-		local key, was, known = keys[1], row.r, true
-		for _, k in keys do
-			known = known and sure[k]
-		end
-		for i = 1, known and #keys or 1 do
-			ways[keys[i]][way[keys[i]]]()
-			frames(1)
-		end
-		row = settled(plot, N.Wait.turn, function(r)
-			return r.r == goal or not known and r.r ~= was
-		end)
-		if not row then
-			return nil, NONE
-		elseif known and #keys > 1 then
-			if row.r ~= goal then
-				table.clear(sure)
-			end
-		elseif row.r ~= was then
-			local code = Grid.turnOf(Grid.mul(Grid.Turns[row.r], Grid.transpose(Grid.Turns[was])))
-			if not sure[key] then
-				note("turn button %s, way %d: turn %d, guessed %d", key, way[key], code, spin[key])
-			end
-			spin[key], missed[key], sure[key] = code, 0, true
-		else
-			sure[key] = nil
-			missed[key] += 1
-			if missed[key] >= 2 then
-				note("turn button %s, way %d: does nothing", key, way[key])
-				way[key], missed[key] = way[key] + 1, 0
-			end
-		end
-	end
-	return nil, "The game's turn buttons don't turn this block the right way."
-end
-
--- Placing ------------------------------------------------------------------------------------------------------------------------
--- brings the ghost block to where b belongs, by looking at one side
-local function bring(b, plot, side)
-	local at, far = side.at, nil
-	for _, d in N.Far do
-		local hit = cast(at + side.n * d, at - side.n * 0.3)
-		if not hit or (hit.Position - at).Magnitude < 0.3 then
-			far = d
-			break
-		end
-	end
-	if not far then
-		return nil, "Something is in front of the place for this block."
-	end
-	local normal, before = Vector3.new(side.s[1], side.s[2], side.s[3]), nil
-	for _ = 1, 4 do
-		aim(at, side.n, far)
-		local function right(r)
-			return fits(r, b)
-		end
-		local function crooked(r)
-			return r.n == b.n and not Builder.sameTurn(b, r)
-		end
-		local row = settled(plot, N.Wait.ghost, function(r)
-			return right(r) or crooked(r)
-		end)
-		if row and crooked(row) then
-			local why
-			row, why = turn(b, plot, row)
-			if not row then
-				return nil, why
-			end
-			row = settled(plot, N.Wait.ghost, right)
-		end
-		if not row then
-			return nil, NONE
-		elseif fits(row, b) then
-			return row
-		end
-		-- off by some cells: look as much to the other side
-		local off = Vector3.new(b.x - row.x, b.y - row.y, b.z - row.z)
-		local along = off - normal * off:Dot(normal)
-		note("%s: the ghost block is off by %.2f, %.2f, %.2f, view %d%s", b.n, off.X, off.Y, off.Z, view, fought and ", the client sets its own" or "")
-		if along.Magnitude < N.Fit or before and (off - before).Magnitude < N.Fit or os.clock() > late then
-			return nil, LOST
-		end
-		before = off
-		at += plot.frame:VectorToWorldSpace(along)
-	end
-	return nil, LOST
-end
-
--- collects the blocks that appear from now on
-local watcher = nil
-local function unwatch()
-	if watcher then
-		watcher:Disconnect()
-		watcher = nil
-	end
-end
-local function watch()
-	local fresh = {}
-	unwatch()
-	watcher = workspace.DescendantAdded:Connect(function(inst)
-		local c = camera()
-		if (inst:IsA("Model") or inst:IsA("BasePart")) and not (c and inst:IsDescendantOf(c)) and (World.isBlock(inst) or inst:IsA("Model") and mine(inst)) then
-			table.insert(fresh, inst)
-		end
-	end)
-	return fresh
-end
-
-local function build(b, plot)
-	local fresh = watch()
-	click()
-	local found, stray = nil, nil
-	till(function()
-		for _, inst in fresh do
-			if inst.Parent and (World.isBlock(inst) or World.shaped(inst)) and #World.partsOf(inst) > 0 then
-				local row = Builder.rowOf(inst, plot)
-				if fits(row, b) then
-					found = inst
-				elseif mine(inst) then
-					stray = inst
-				end
-			end
-		end
-		return found ~= nil
-	end, N.Wait.block)
-	unwatch()
-	note("%s: clicked, %s", b.n, found and "it is there" or stray and "it landed somewhere else" or "nothing came")
-	if found then
-		home = found.Parent
-		return found
-	elseif stray and stray.Parent then
-		return nil, "The game put the block somewhere else.", stray
-	end
-	return nil, "The game did not take the block."
-end
-
-local function place(b, plot)
-	if not b.r then
-		return nil, "The game's own tool only turns blocks by right angles."
-	end
-	local rx, rz = World.limits(plot)
-	for _, c in Sculpt.cellsOf(b) do
-		if abs(c[1]) > rx or abs(c[3]) > rz or c[2] < 0 or c[2] >= Config.Plot.TallLayers then
-			return nil, "That is outside my plot."
-		end
-	end
-	local sides = sidesOf(b, plot)
-	if #sides == 0 then
-		return nil, "There is nothing this block can be put on."
-	end
-	local ok, why = enter("build")
-	if ok then
-		ok, why = pick(b.n)
-	end
-	if not ok then
-		return nil, why
-	end
-	-- the narrow view first; a client that does not keep it gets its own back
-	late = os.clock() + N.Most
-	for _, v in good == N.View and { N.View, wide() } or { good, N.View } do
-		view = v
-		for i, side in sides do
-			if i > 6 or os.clock() > late then
-				break
-			end
-			local row, reason = bring(b, plot, side)
-			if row then
-				good = v
-				return build(b, plot)
-			end
-			why = reason
-			if reason == NONE or fought and v == N.View then
-				break
-			end
-		end
-	end
-	return nil, why
-end
-
--- Deleting and painting ------------------------------------------------------------------------------------------------------------
--- from where one of these parts can be seen with nothing in front of it
-local function views(parts, frame, right)
-	local out = {}
-	for i = 1, min(#parts, 4) do
-		local p = parts[i]
-		for _, s in SIDES do
-			local n = frame:VectorToWorldSpace(Vector3.new(s[1], s[2], s[3]))
-			for _, far in N.Look do
-				local from = p.Position + n * (p.Size.Magnitude / 2 + far)
-				local hit = cast(from, p.Position)
-				if hit and right(hit.Instance) then
-					table.insert(out, { at = hit.Position, n = n, far = (from - hit.Position).Magnitude })
-					break
-				end
-			end
-		end
-	end
-	return out
-end
-
--- looks at one of them and says whether the pointer is on the right thing
-local function face(spot, right)
-	view = N.View
-	aim(spot.at, spot.n, spot.far)
-	frames(3)
-	if fought then
-		-- the client keeps its own field of view, so the pointer has to be on it
-		view = wide()
-		aim(spot.at, spot.n, spot.far)
-		frames(3)
-	end
-	local ok, target = pcall(function()
-		return me:GetMouse().Target
-	end)
-	return not ok or target == nil or right(target)
-end
-
-local function delete(inst, plot)
-	if not inst.Parent then
-		return true
-	end
-	local ok, why = enter("delete")
-	if not ok then
-		return false, why
-	end
-	local parts = World.partsOf(inst)
-	table.sort(parts, function(a, b)
-		return a.Size.X * a.Size.Y * a.Size.Z > b.Size.X * b.Size.Y * b.Size.Z
-	end)
-	local function right(hit)
-		return hit == inst or hit:IsDescendantOf(inst)
-	end
-	local clicks = 0
-	for _, spot in views(parts, plot.frame, right) do
-		if clicks < 3 and face(spot, right) then
-			if not shows("delete") then
-				return false, CLOSED.delete
-			end
-			clicks += 1
-			click()
-			if till(function()
-				return inst.Parent == nil
-			end, N.Wait.gone) then
-				return true
-			end
-		end
-	end
-	note("delete: %d clicks, the block stays", clicks)
-	return false, clicks > 0 and "The game did not take the block away." or "I can't see that block from any side."
-end
-
-local function paint(part, colour)
-	local function done()
-		local c = part.Color
-		return abs(c.R - colour.R) + abs(c.G - colour.G) + abs(c.B - colour.B) < 0.02
-	end
-	if done() then
-		return true
-	end
-	local ok, why = enter("paint")
-	if not ok then
-		return false, why
-	end
-	local door = menu(N.Bindables, N.Colour)
-	if not door then
-		return false, "I can't tell the game's paint tool which colour to use."
-	end
-	door:Fire(colour)
-	local plot = World.mine().plot
-	local function right(hit)
-		return hit == part
-	end
-	local sight = false
-	for _, spot in views({ part }, plot and plot.frame or CFrame.new(), right) do
-		sight = face(spot, right)
-		if sight then
-			break
-		end
-	end
-	if not sight then
-		return false, "I can't see that part from any side."
-	elseif not shows("paint") then
-		return false, CLOSED.paint
-	end
-	local fresh = watch()
-	click()
-	ok = till(done, N.Wait.colour)
-	unwatch()
-	note("paint: %s", ok and "done" or "the colour stays")
-	for _, inst in fresh do
-		if inst.Parent and mine(inst) then
-			return false, "The paint tool put a new block there.", inst
-		end
-	end
-	if not ok then
-		return false, "The game did not paint the part."
-	end
-	return true
-end
-
--- What others use. One job at a time, always from a thread that may wait. ------------------------------------------------------------------------------------------------------------------
--- can the game's own tool be used here? false and why not
-function Tool.ready()
-	if not getconnections then
-		return false, "This executor can't press the game's own buttons."
-	elseif not menu() then
-		return false, "The game's build menu is not there."
-	end
-	local ok, list = pcall(function()
-		return getconnections(me:GetMouse().Button1Down)
-	end)
-	if not ok or #list == 0 or #links(me:GetMouse().Button1Down) == 0 and not firesignal then
-		return false, "The game is not listening for clicks."
-	end
-	return true
-end
-
--- puts camera, field of view and build mode back; can be called at any time
-function Tool.done()
-	if hold then
-		hold:Disconnect()
-	end
-	unwatch()
-	local s, before = saved, start
-	hold, pose, saved, start = nil, nil, nil, nil
-	for _, key in { "FieldOfView", "CameraSubject", "CameraType", "CFrame" } do
-		pcall(function()
-			if s and s[key] ~= nil then
-				s.camera[key] = s[key]
-			end
-		end)
-	end
-	pcall(function()
-		local now = before and current()
-		if now and now ~= before then
-			press(menu(N.Toolbar, N.Buttons[before == "none" and now or before]))
-		end
-	end)
-	pressed, ways = nil, nil
-end
-
-local jobs, busy = 0, false
-local function guarded(fn, failed, ...)
-	jobs, busy = jobs + 1, true
-	local out, this = table.pack(pcall(fn, ...)), jobs
-	busy = false
-	-- nobody is left with a camera that stares at one cell, whatever the caller forgets
-	task.delay(N.Rest, function()
-		if this == jobs and not busy then
-			Tool.done()
-		end
-	end)
-	if out[1] then
-		return table.unpack(out, 2, out.n)
-	end
-	note("broke: %s", tostring(out[2]))
-	Tool.done()
-	return failed, "The game's own tool broke: " .. tostring(out[2])
-end
-
--- puts one block of a design where it belongs. The new block, or nil and why not (and the block, if it landed somewhere else)
-function Tool.place(b, plot)
-	return guarded(place, nil, b, plot)
-end
--- true, or false and why not
-function Tool.delete(inst, plot)
-	return guarded(delete, false, inst, plot)
-end
--- true, or false and why not (and the block, if the click built one)
-function Tool.paint(part, colour)
-	return guarded(paint, false, part, colour)
-end
-
-return Tool
 end
 __modules["World"] = function()
 -- Reads the live world: the plots, who owns them, the builds on them, and every block of a build as a plain table.
@@ -9283,3539 +7997,6 @@ end
 
 return World
 end
-__modules["Args"] = function()
--- Explains one observed call of the game ("this argument is the cell, that one the block's number") and writes the same call
--- again for another block. An argument can have several explanations at first; every further look at a call and at what it did
--- throws out the wrong ones.
---
--- subject = what a call was about (or shall be about):
---   n = type, world = CFrame, rel = CFrame seen from the plot, spot = Vector3 from the cell's middle to the block's middle (plot axes),
---   plot, home, block = model, part, parts, colour = Color3, material = name, key / path / event / value / valueInst for settings
-local Facts = import("Facts")
-local Grid = import("Grid")
-
-local Args = {}
-local abs, round = math.abs, Grid.round
-
-local MAX_DEPTH, MAX_FIELDS = 6, 400
-
--- a copy taken at the moment of the call, because games like to reuse their tables
-function Args.snapshot(value, depth)
-	depth = depth or 0
-	if typeof(value) ~= "table" then
-		return value
-	end
-	if depth > MAX_DEPTH then
-		return nil
-	end
-	local out, n = {}, 0
-	for k, v in value do
-		n += 1
-		if n > MAX_FIELDS then
-			break
-		end
-		out[k] = Args.snapshot(v, depth + 1)
-	end
-	return out
-end
-
--- Points a position can mean ---------------------------------------------------------------------------------------------
-local POINTS = {
-	W = function(r) -- the block's middle in the world
-		return r.world and r.world.Position
-	end,
-	WC = function(r) -- the middle of its cell in the world
-		return r.world and (r.plot.frame * (r.rel.Position - r.spot))
-	end,
-	L = function(r) -- the block's middle seen from the plot
-		return r.rel and r.rel.Position
-	end,
-	LC = function(r) -- the middle of its cell seen from the plot
-		return r.rel and r.rel.Position - r.spot
-	end,
-	Z = function(r) -- the middle of its cell from the middle of the plot, along the axes of the world
-		return r.rel and r.plot.frame * (r.rel.Position - r.spot) - r.plot.part.Position
-	end,
-}
-
-local function near(a, b, tolerance)
-	local t = tolerance or 0.02
-	return abs(a.X - b.X) < t and abs(a.Y - b.Y) < t and abs(a.Z - b.Z) < t
-end
-local function tidy(v)
-	return round(v * 1000) / 1000
-end
-
--- value = point * scale + shift
-local function vectorReadings(v, r)
-	local out = {}
-	if near(v, Vector3.new(), 1e-4) then
-		table.insert(out, { h = "zero", score = 9 })
-	end
-	for _, p in { "W", "WC", "LC", "L", "Z" } do
-		local point = POINTS[p](r)
-		if point then
-			for _, s in p == "Z" and { 0.4 } or { 1, 0.4 } do
-				local k = v - point * s
-				local none = near(k, Vector3.new())
-				local score
-				if s == 1 then
-					local small = abs(k.X) < 4 and abs(k.Y) < 4 and abs(k.Z) < 4
-					score = none and 10 or (p == "LC" or p == "L") and 5 or small and 6 or nil
-				else
-					-- cell numbers are whole, wherever they start to count
-					local whole = abs(v.X - round(v.X)) < 0.01 and abs(v.Y - round(v.Y)) < 0.01 and abs(v.Z - round(v.Z)) < 0.01
-					score = whole and 9 or none and 8 or nil
-					if score and (p == "W" or p == "WC") then
-						score -= 1.5
-					end
-				end
-				if score then
-					-- the middle of the cell fits cell numbers, the middle of the block fits free places
-					if p == "W" and s == 1 or p == "LC" and s ~= 1 then
-						score += 0.5
-					elseif p == "L" and s ~= 1 then
-						score -= 1
-					elseif p == "Z" then
-						score -= 0.25
-					end
-					table.insert(out, { h = "point", p = p, s = s, k = { tidy(k.X), tidy(k.Y), tidy(k.Z) }, score = score })
-				end
-			end
-		end
-	end
-	return out
-end
-
-local function turnReadings(cf, r)
-	local out = {}
-	local rot = cf.Rotation
-	for _, q in { "L", "W" } do
-		local base = q == "L" and r.rel or r.world
-		if base then
-			local rest = base.Rotation:Inverse() * rot
-			local code, off = Grid.turnOf({ select(4, rest:GetComponents()) })
-			if code and off < 0.01 then
-				table.insert(out, { h = "turn", q = q, code = code, score = code == 0 and (q == "L" and 10 or 9.5) or 5 })
-			end
-		end
-	end
-	local code, off = Grid.turnOf({ select(4, rot:GetComponents()) })
-	if code == 0 and off < 0.01 then
-		table.insert(out, { h = "same", score = 3 })
-	end
-	return out
-end
-
-local function sorted(list)
-	table.sort(list, function(a, b)
-		return a.score > b.score
-	end)
-	return list
-end
-
-local function sameColour(a, b)
-	return abs(a.R - b.R) < 0.006 and abs(a.G - b.G) < 0.006 and abs(a.B - b.B) < 0.006
-end
-
--- env: idOf(type), idKnown(type, number), codeOf(material), template(type), pathOf(instance), resolve(path), neighbour(subject), me
-local function leaf(value, r, env)
-	local kind = typeof(value)
-	local o = {}
-	local function add(h, score, more)
-		more = more or {}
-		more.h, more.score = h, score
-		table.insert(o, more)
-	end
-	if kind == "Instance" then
-		if value == r.block then
-			add("block", 10)
-		end
-		if r.parts then
-			local i = table.find(r.parts, value)
-			if i then
-				add("part", value == r.part and 10 or 7, { i = i })
-			end
-		end
-		if value == r.valueInst then
-			add("valueInst", 12)
-		end
-		if r.plot and value == r.plot.part then
-			add("plot", 8)
-		elseif value == r.home then
-			add("home", 8)
-		elseif value == env.me then
-			add("me", 8)
-		elseif value.Name == r.n and value ~= r.block and not value:IsDescendantOf(workspace) then
-			add("template", 10)
-		elseif r.world and env.isMine and env.isMine(value) then
-			add("neighbour", 6)
-		end
-		if #o == 0 then
-			local path = env.pathOf(value)
-			if path then
-				add("path", 3, { path = path })
-			end
-		end
-	elseif kind == "Color3" then
-		if r.colour and sameColour(value, r.colour) then
-			add("colour", 10)
-		end
-		add("constColour", 1, { v = { value.R, value.G, value.B } })
-	elseif kind == "BrickColor" then
-		if r.colour then
-			add("brick", 9)
-		end
-	elseif kind == "EnumItem" then
-		if r.material and value.Name == r.material then
-			add("materialEnum", 10)
-		elseif r.value and value.Name == r.value then
-			add("valueEnum", 10, { enum = tostring(value.EnumType) })
-		end
-		add("enum", 1, { enum = tostring(value.EnumType), name = value.Name })
-	elseif kind == "string" then
-		local fact = r.n and Facts.blocks[r.n]
-		if r.key and value == r.key then
-			add("key", 9)
-		end
-		if r.path and value == r.path then
-			add("path_", 9.5)
-		end
-		if r.event and value == r.event then
-			add("event", 10)
-		end
-		if r.value ~= nil and value == r.value then
-			add("value", 10)
-		end
-		if r.material and value == r.material then
-			add("material", 10)
-		end
-		if r.world and value == r.n then
-			add("name", 10)
-		elseif r.world and fact and value == fact.shown then
-			add("shown", 9)
-		end
-		if r.colour and value:gsub("#", ""):upper() == string.format("%02X%02X%02X", round(r.colour.R * 255), round(r.colour.G * 255), round(r.colour.B * 255)) then
-			add("hex", 9, { mark = value:sub(1, 1) == "#" })
-		end
-		add("const", 2, { v = value })
-	elseif kind == "number" then
-		if r.value ~= nil and type(r.value) == "number" and abs(value - r.value) < 1e-4 then
-			add("value", 10)
-		end
-		if r.placing and value % 1 == 0 and value >= 0 then
-			add("id", env.idKnown(r.n, value) and 10 or 5)
-		end
-		add("const", 4, { v = value })
-	elseif kind == "boolean" then
-		if r.value ~= nil and value == r.value then
-			add("value", 8)
-		end
-		add("const", 3, { v = value })
-	elseif kind == "nil" then
-		add("nil", 5)
-	end
-	return sorted(o)
-end
-
-local function capture(value, r, env, depth)
-	local kind = typeof(value)
-	if depth > MAX_DEPTH then
-		return nil, "it is nested too deep"
-	end
-	if kind == "Vector3" then
-		local o = sorted(vectorReadings(value, r))
-		if #o == 0 then
-			o = { { h = "constVector", v = { value.X, value.Y, value.Z }, score = 1 } }
-		end
-		return { o = o }
-	elseif kind == "CFrame" then
-		local pos, rot = sorted(vectorReadings(value.Position, r)), sorted(turnReadings(value, r))
-		if #pos == 0 or #rot == 0 then
-			return nil, "I can't tell what one of its CFrames means"
-		end
-		return { pos = pos, rot = rot }
-	elseif kind == "table" then
-		local fields = {}
-		for k, v in value do
-			if type(k) ~= "string" and type(k) ~= "number" then
-				return nil, "it uses a table with unusual keys"
-			end
-			local node, why = capture(v, r, env, depth + 1)
-			if not node then
-				return nil, why
-			end
-			local keyRole = nil
-			if type(k) == "string" and r.key and (k == r.key or k == r.path) then
-				keyRole = k == r.path and "path_" or "key"
-			end
-			table.insert(fields, { k = k, r = keyRole, v = node })
-		end
-		table.sort(fields, function(a, b)
-			return tostring(a.k) < tostring(b.k)
-		end)
-		return { f = fields }
-	elseif kind == "buffer" then
-		return nil, "its arguments are packed into a buffer"
-	end
-	local o = leaf(value, r, env)
-	if #o == 0 then
-		return nil, "it carries a " .. kind .. " I can't explain"
-	end
-	return { o = o }
-end
-
--- packed = table.pack(...) of a call -> { n, nodes }, roles found | nil, why not
-function Args.capture(packed, r, env)
-	local tree = { n = packed.n, a = {} }
-	for i = 1, packed.n do
-		local node, why = capture(packed[i], r, env, 1)
-		if not node then
-			return nil, why
-		end
-		tree.a[i] = node
-	end
-	return tree
-end
-
--- all lists of readings in a fixed order
-local function lists(tree)
-	local out = {}
-	local function walk(node)
-		if node.f then
-			for _, field in node.f do
-				walk(field.v)
-			end
-		elseif node.pos then
-			table.insert(out, node.pos)
-			table.insert(out, node.rot)
-		else
-			table.insert(out, node.o)
-		end
-	end
-	for i = 1, tree.n do
-		walk(tree.a[i])
-	end
-	return out
-end
-
--- what the best readings cover: position, turn, type, block, colour, material, key, value
-local ROLE = { point = "position", turn = "turn", name = "type", shown = "type", template = "type", id = "type", block = "block", part = "block", colour = "colour", brick = "colour", hex = "colour", material = "material", materialEnum = "material", materialCode = "material", key = "key", path_ = "key", event = "key", valueInst = "key", value = "value", valueEnum = "value" }
-function Args.roles(tree)
-	local roles = {}
-	for _, o in lists(tree) do
-		local role = ROLE[o[1].h]
-		if role then
-			roles[role] = true
-		end
-	end
-	local function keys(node)
-		for _, field in node.f or {} do
-			if field.r then
-				roles.key = true
-			end
-			keys(field.v)
-		end
-	end
-	for i = 1, tree.n do
-		keys(tree.a[i])
-	end
-	return roles
-end
-
--- Writing a call -------------------------------------------------------------------------------------------------------------
-local function value(h, r, env)
-	local kind = h.h
-	if kind == "const" then
-		return true, h.v
-	elseif kind == "nil" then
-		return true, nil
-	elseif kind == "zero" then
-		return true, Vector3.new()
-	elseif kind == "constVector" then
-		return true, Vector3.new(h.v[1], h.v[2], h.v[3])
-	elseif kind == "constColour" then
-		return true, Color3.new(h.v[1], h.v[2], h.v[3])
-	elseif kind == "point" then
-		local p = POINTS[h.p](r)
-		if not p then
-			return false, "I don't know the place"
-		end
-		local v = p * h.s + Vector3.new(h.k[1], h.k[2], h.k[3])
-		if h.s ~= 1 then
-			-- cell numbers come out clean
-			local function clean(x)
-				return abs(x - round(x)) < 0.02 and round(x) or x
-			end
-			v = Vector3.new(clean(v.X), clean(v.Y), clean(v.Z))
-		end
-		return true, v
-	elseif kind == "turn" then
-		local base = h.q == "L" and r.rel or r.world
-		return true, base.Rotation * CFrame.new(0, 0, 0, table.unpack(Grid.Turns[h.code]))
-	elseif kind == "same" then
-		return true, CFrame.new()
-	elseif kind == "name" then
-		return true, r.n
-	elseif kind == "shown" then
-		return true, Facts.blocks[r.n] and Facts.blocks[r.n].shown or r.n
-	elseif kind == "id" then
-		local id = env.idOf(r.n)
-		return id ~= nil, id or "I don't know this game's number for " .. (Facts.blocks[r.n] and Facts.blocks[r.n].shown or r.n)
-	elseif kind == "template" then
-		local t = env.template(r.n)
-		return t ~= nil, t or "the game has no template of that block"
-	elseif kind == "plot" then
-		return true, r.plot.part
-	elseif kind == "home" then
-		return r.home ~= nil, r.home or "I have no build folder yet"
-	elseif kind == "me" then
-		return true, env.me
-	elseif kind == "block" then
-		return r.block ~= nil, r.block
-	elseif kind == "part" then
-		local p = r.part or r.parts and (r.parts[h.i] or r.parts[1])
-		return p ~= nil, p or "that block has no part"
-	elseif kind == "neighbour" then
-		local n = env.neighbour(r)
-		return n ~= nil, n or "nothing to attach to"
-	elseif kind == "path" then
-		local i = env.resolve(h.path)
-		return i ~= nil, i or "an object the call needs is gone"
-	elseif kind == "colour" then
-		return r.colour ~= nil, r.colour
-	elseif kind == "brick" then
-		return r.colour ~= nil, r.colour and BrickColor.new(r.colour)
-	elseif kind == "hex" then
-		return r.colour ~= nil, r.colour and (h.mark and "#" or "") .. string.format("%02X%02X%02X", round(r.colour.R * 255), round(r.colour.G * 255), round(r.colour.B * 255))
-	elseif kind == "material" then
-		return r.material ~= nil, r.material
-	elseif kind == "materialEnum" then
-		return r.material ~= nil, r.material and (Enum :: any).Material[r.material]
-	elseif kind == "materialCode" then
-		local code = r.material and env.codeOf(r.material)
-		return code ~= nil, code or string.format("the game took none of my ways to set %s%s", tostring(r.material), r.material == "Neon" and ", it sells a Neon Material pass for that" or "")
-	elseif kind == "enum" then
-		return true, (Enum :: any)[h.enum][h.name]
-	elseif kind == "valueEnum" then
-		return true, (Enum :: any)[h.enum][r.value]
-	elseif kind == "key" then
-		return r.key ~= nil, r.key
-	elseif kind == "path_" then
-		return r.path ~= nil, r.path
-	elseif kind == "event" then
-		return r.event ~= nil, r.event
-	elseif kind == "value" then
-		return r.value ~= nil, r.value
-	elseif kind == "valueInst" then
-		return r.valueInst ~= nil, r.valueInst
-	end
-	return false, "unknown reading " .. tostring(kind)
-end
-
--- choice = which reading of each list to use; nil = the best ones
-function Args.build(tree, r, env, choice)
-	local at = 0
-	local problem
-	local function pick(o)
-		at += 1
-		local h = o[choice and choice[at] or 1] or o[1]
-		local ok, v = value(h, r, env)
-		if not ok then
-			problem = problem or v or "something is missing"
-		end
-		return v
-	end
-	local function write(node)
-		if node.f then
-			local out = {}
-			for _, field in node.f do
-				local k = field.k
-				if field.r == "path_" then
-					k = r.path
-				elseif field.r == "key" then
-					k = r.key
-				end
-				local v = write(field.v)
-				if k ~= nil then
-					out[k] = v
-				end
-			end
-			return out
-		elseif node.pos then
-			local p, turn = pick(node.pos), pick(node.rot)
-			return not problem and turn + p or nil
-		end
-		return pick(node.o)
-	end
-	local out = { n = tree.n }
-	for i = 1, tree.n do
-		out[i] = write(tree.a[i])
-	end
-	if problem then
-		return nil, problem
-	end
-	return out
-end
-
--- the ways to read a call that are worth trying, best first
-function Args.variants(tree, limit)
-	local all = lists(tree)
-	local out = { { cost = 0, choice = table.create(#all, 1) } }
-	for i, o in all do
-		for k = 2, #o do
-			local choice = table.create(#all, 1)
-			choice[i] = k
-			table.insert(out, { cost = o[1].score - o[k].score, choice = choice })
-		end
-	end
-	table.sort(out, function(a, b)
-		return a.cost < b.cost
-	end)
-	local list = {}
-	for i = 1, math.min(#out, limit or 10) do
-		list[i] = out[i].choice
-	end
-	return list
-end
-
-function Args.prefer(tree, choice)
-	for i, o in lists(tree) do
-		local k = choice[i]
-		if k and k > 1 and o[k] then
-			local h = table.remove(o, k)
-			h.score = o[1].score + 0.1
-			table.insert(o, 1, h)
-		end
-	end
-end
-
-local function agrees(h, seen, r, env)
-	local ok, v = value(h, r, env)
-	if not ok then
-		return h.h == "id" or h.h == "neighbour"
-	end
-	local kind = typeof(seen)
-	if kind ~= typeof(v) then
-		return false
-	elseif kind == "Vector3" then
-		return near(v, seen, 0.05)
-	elseif kind == "Color3" then
-		return sameColour(v, seen)
-	elseif kind == "number" then
-		return h.h == "id" and env.idOf(r.n) == nil or abs(v - seen) < 1e-3
-	end
-	return v == seen or h.h == "neighbour" or h.h == "part"
-end
-
--- another call of the same kind and what it did: drops readings that do not fit it. false = this call is built differently
-function Args.narrow(tree, packed, r, env)
-	if packed.n ~= tree.n then
-		return false
-	end
-	local keep = {}
-	local fits = true
-	local function filter(o, test)
-		local left = {}
-		for _, h in o do
-			if test(h) then
-				table.insert(left, h)
-			end
-		end
-		if #left == 0 then
-			fits = false
-		end
-		table.insert(keep, { o, left })
-	end
-	local function walk(node, seen)
-		if node.f then
-			if typeof(seen) ~= "table" then
-				fits = false
-				return
-			end
-			for _, field in node.f do
-				local k = field.k
-				if field.r == "path_" then
-					k = r.path
-				elseif field.r == "key" then
-					k = r.key
-				end
-				walk(field.v, seen[k])
-			end
-		elseif node.pos then
-			if typeof(seen) ~= "CFrame" then
-				fits = false
-				return
-			end
-			filter(node.pos, function(h)
-				return h.loose or agrees(h, seen.Position, r, env)
-			end)
-			filter(node.rot, function(h)
-				local _, v = value(h, r, env)
-				local rest = v:Inverse() * seen.Rotation
-				local code, off = Grid.turnOf({ select(4, rest:GetComponents()) })
-				return code == 0 and off < 0.02
-			end)
-		else
-			filter(node.o, function(h)
-				return agrees(h, seen, r, env)
-			end)
-		end
-	end
-	for i = 1, tree.n do
-		walk(tree.a[i], packed[i])
-	end
-	if not fits then
-		return false
-	end
-	for _, pair in keep do
-		table.clear(pair[1])
-		table.move(pair[2], 1, #pair[2], 1, pair[1])
-	end
-	return true
-end
-
--- For people: what a call looked like and how I read it --------------------------------------------------------------------------
-function Args.show(v, depth)
-	depth = depth or 0
-	local kind = typeof(v)
-	if kind == "Vector3" then
-		return string.format("Vector3(%g, %g, %g)", tidy(v.X), tidy(v.Y), tidy(v.Z))
-	elseif kind == "CFrame" then
-		local c = { v:GetComponents() }
-		for i, x in c do
-			c[i] = string.format("%g", tidy(x))
-		end
-		return "CFrame(" .. table.concat(c, ", ") .. ")"
-	elseif kind == "Color3" then
-		return string.format("Color3(%d, %d, %d)", round(v.R * 255), round(v.G * 255), round(v.B * 255))
-	elseif kind == "Instance" then
-		return string.format("%s<%s>", v:GetFullName(), v.ClassName)
-	elseif kind == "string" then
-		return string.format("%q", #v > 60 and v:sub(1, 60) .. "..." or v)
-	elseif kind == "table" then
-		if depth > 3 then
-			return "{...}"
-		end
-		local parts, n = {}, 0
-		for k, x in v do
-			n += 1
-			if n > 12 then
-				table.insert(parts, "...")
-				break
-			end
-			table.insert(parts, (type(k) == "string" and k .. " = " or "") .. Args.show(x, depth + 1))
-		end
-		return "{ " .. table.concat(parts, ", ") .. " }"
-	elseif kind == "buffer" then
-		return string.format("buffer of %d bytes %s", buffer.len(v), (buffer.readstring(v, 0, math.min(24, buffer.len(v))):gsub(".", function(ch)
-			return string.format("%02x", ch:byte())
-		end)))
-	end
-	return kind == "EnumItem" and tostring(v) or kind == "number" and string.format("%g", v) or tostring(v)
-end
-
-function Args.explain(tree)
-	local words = {}
-	for _, o in lists(tree) do
-		local h = o[1]
-		local text = h.h
-		if h.h == "point" then
-			text = string.format("%s%s%s", ({ W = "place in the world", WC = "cell in the world", L = "place on the plot", LC = "cell on the plot", Z = "cell from the middle of the plot" })[h.p], h.s ~= 1 and " as cell number" or "", (h.k[1] ~= 0 or h.k[2] ~= 0 or h.k[3] ~= 0) and string.format(" + (%g, %g, %g)", h.k[1], h.k[2], h.k[3]) or "")
-		elseif h.h == "turn" then
-			text = h.q == "L" and "turn on the plot" or "turn in the world"
-		elseif h.h == "const" then
-			text = "always " .. Args.show(h.v)
-		elseif h.h == "path_" then
-			text = "setting path"
-		end
-		table.insert(words, text .. (#o > 1 and "?" or ""))
-	end
-	return table.concat(words, ", ")
-end
-
-return Args
-end
-__modules["Learn"] = function()
--- What is known about the calls this version of the game uses to place, paint, set and delete blocks, and how to write them for any
--- block. Auto finds them out on test blocks. The same can be learned by watching the game's own calls (Learn.start), which nothing
--- in the menu does: every call is kept for a few seconds then, and when a block appears, changes or vanishes on my plot, the call that
--- explains it is taken apart (see Args).
-local Args = import("Args")
-local Config = import("Config")
-local Facts = import("Facts")
-local Game = import("Game")
-local Grid = import("Grid")
-local World = import("World")
-
-local HttpService = game:GetService("HttpService")
-local Players = game:GetService("Players")
-local me = Players.LocalPlayer
-
-local Learn = {
-	rules = {}, -- [action] = { remote = path, method, tree, proven, note }
-	ids = {}, -- [type] = number, seen or looked up
-	idFrom = nil, -- where the numbers of other types are found
-	nudge = {}, -- [type] = { x, y, z } in the block's own axes: how far the game puts it from where the call says
-	limits = {}, -- what the server accepts, filled by Limits
-	codes = {}, -- [material] = what the paint call wants for it, when the game uses letters
-	shift = 0, -- how far the numbers of the game's own list are off
-	badNumbers = false, -- the numbers from the config belong to other types here
-	probed = 0, -- block numbers tried one after the other
-	answers = false, -- the game hands back the new block, so an empty answer means no
-	problems = {}, -- [action] = why it is not learned
-	gaveUp = {}, -- [action] = why I stopped looking for it; forgotten when the script starts again
-	calls = {}, -- the last calls, newest last
-	heard = {}, -- [remote] = { since, n, rate, sample }
-	onChange = nil, -- fn(action, text)
-	listening = false,
-	recorder = nil, -- why recording is off, or nil
-}
-
-Learn.ACTIONS = { "place", "paint", "material", "set", "delete" }
-local NEEDS = {
-	place = { "position", "type" },
-	paint = { "colour", "block" },
-	material = { "material", "block" },
-	set = { "value", "key" },
-	delete = { "block" },
-}
-local METHODS = { FireServer = true, InvokeServer = true }
-local KEEP = 4 -- seconds a call can explain something
-local FORMAT = 2 -- of the saved file; files from before the script tested its calls itself are not used
-
--- Paths ----------------------------------------------------------------------------------------------------------------------
-function Learn.pathOf(inst)
-	local path, n = {}, inst
-	while n and n ~= game do
-		local p = n.Parent
-		if not p then
-			return nil
-		end
-		local entry: any = n.Name
-		local same, at = 0, 0
-		for _, c in p:GetChildren() do
-			if c.Name == n.Name and c.ClassName == n.ClassName then
-				same += 1
-				if c == n then
-					at = same
-				end
-			end
-		end
-		if same > 1 then
-			entry = n.Name .. "\1" .. at
-		end
-		if n == me then
-			entry = "\2me"
-		end
-		table.insert(path, 1, entry)
-		n = p
-	end
-	return n == game and path or nil
-end
-
-Learn.kept = {} -- [path] = the call itself, because the live game gives some of them random names
-Learn.tool = nil :: any -- the driver of the game's own build tool, for what only works through it
-local HIDDEN = "\3hidden" -- begins the path of a call that sits outside the game tree
-local TOOL = { Name = "the game's own build tool" } -- stands for the call of a rule that goes through that tool
--- the path of a call, which is remembered with it
-function Learn.keep(remote)
-	local path = Learn.pathOf(remote) or { HIDDEN, remote.Name }
-	Learn.kept[table.concat(path, ".")] = remote
-	return path
-end
-
-function Learn.toolRule()
-	return { tool = true, remote = { TOOL.Name }, method = "", tree = { n = 0, a = {} }, proven = true, note = "through " .. TOOL.Name }
-end
-
-function Learn.resolve(path)
-	local kept = Learn.kept[table.concat(path, ".")]
-	if kept and (kept.Parent or path[1] == HIDDEN) then
-		return kept
-	end
-	local n: any = game
-	for i, entry in path do
-		if entry == "\2me" then
-			n = me
-			continue
-		end
-		local name, at = entry:match("^(.-)\1(%d+)$")
-		name = name or entry
-		at = tonumber(at) or 1
-		local found
-		if i == 1 then
-			local ok, service = pcall(game.GetService, game, name)
-			found = ok and service or game:FindFirstChild(name)
-		else
-			for _, c in n:GetChildren() do
-				if c.Name == name then
-					at -= 1
-					if at == 0 then
-						found = c
-						break
-					end
-				end
-			end
-		end
-		if not found then
-			return nil
-		end
-		n = found
-	end
-	return n
-end
-
-function Learn.pathText(path)
-	return (table.concat(path, "."):gsub("\1(%d+)", "[%1]"):gsub("\2me", me.Name))
-end
-
--- Numbers of block types -------------------------------------------------------------------------------------------------------
--- A game that sends "block 57" keeps a list somewhere. With one pair known (this type is 57) the list is searched for: values and
--- attributes on the block templates, their order, and tables in memory.
-local function templates()
-	local out = {}
-	for _, name in { "ReplicatedStorage", "ReplicatedFirst", "Lighting", "StarterGui" } do
-		local ok, s = pcall(game.GetService, game, name)
-		if ok and s then
-			table.insert(out, s)
-		end
-	end
-	local gui = me:FindFirstChild("PlayerGui")
-	if gui then
-		table.insert(out, gui)
-	end
-	return out
-end
-
-local shelf = nil -- [type] = { instances outside the world with that name }
-local function shelves()
-	if shelf then
-		return shelf
-	end
-	shelf = {}
-	for _, root in templates() do
-		for i, d in root:GetDescendants() do
-			if Facts.blocks[d.Name] then
-				shelf[d.Name] = shelf[d.Name] or {}
-				table.insert(shelf[d.Name], d)
-			end
-			if i % 500 == 0 then
-				World.breathe()
-			end
-		end
-	end
-	return shelf
-end
-
-function Learn.template(name)
-	local list = shelves()[name]
-	local parent = Learn.templateParent
-	for _, inst in list or {} do
-		if not parent or inst.Parent == parent then
-			return inst
-		end
-	end
-	return list and list[1] or nil
-end
-
-local function readId(source, name)
-	if source.kind == "table" then
-		local t = source.t
-		if source.how == "map" then
-			return type(t[name]) == "number" and t[name] or nil
-		elseif source.how == "field" then
-			local row = t[name]
-			return type(row) == "table" and type(rawget(row, source.field)) == "number" and row[source.field] or nil
-		end
-		return source.back[name]
-	end
-	for _, inst in shelves()[name] or {} do
-		if inst.Parent and Learn.pathText(Learn.pathOf(inst.Parent) or {}) == source.parent then
-			if source.kind == "attribute" then
-				local v = inst:GetAttribute(source.name)
-				return tonumber(v)
-			elseif source.kind == "value" then
-				local v = inst:FindFirstChild(source.name, true)
-				return v and v:IsA("ValueBase") and tonumber(v.Value) or nil
-			elseif source.kind == "order" then
-				return table.find(inst.Parent:GetChildren(), inst)
-			end
-		end
-	end
-	return nil
-end
-
-local function findSource(name, number)
-	for _, inst in shelves()[name] or {} do
-		local parent = Learn.pathOf(inst.Parent)
-		local at = parent and Learn.pathText(parent)
-		if at then
-			for key, v in inst:GetAttributes() do
-				if tonumber(v) == number then
-					return { kind = "attribute", parent = at, name = key }
-				end
-			end
-			for _, d in inst:GetDescendants() do
-				if d:IsA("ValueBase") and tonumber(d.Value) == number then
-					return { kind = "value", parent = at, name = d.Name }
-				end
-			end
-		end
-	end
-	-- tables in memory
-	if getgc then
-		local ok, objects = pcall(getgc, true)
-		local best, most = nil, 9 -- a list worth believing knows at least ten types
-		for i, t in ok and objects or {} do
-			if type(t) == "table" then
-				local fine, found = pcall(function()
-					if rawget(t, name) == number then
-						return { kind = "table", how = "map", t = t }
-					end
-					local row = rawget(t, name)
-					if type(row) == "table" then
-						for field, v in row do
-							if v == number and type(field) == "string" then
-								return { kind = "table", how = "field", field = field, t = t }
-							end
-						end
-					end
-					row = rawget(t, number)
-					local back
-					if row == name then
-						back = {}
-						for k, v in t do
-							if type(v) == "string" and type(k) == "number" then
-								back[v] = k
-							end
-						end
-					elseif type(row) == "table" then
-						for field, v in row do
-							if v == name or typeof(v) == "Instance" and v.Name == name then
-								back = {}
-								for k, r in t do
-									local x = type(r) == "table" and rawget(r, field)
-									if x and type(k) == "number" then
-										back[typeof(x) == "Instance" and x.Name or x] = k
-									end
-								end
-							end
-						end
-					end
-					return back and { kind = "table", how = "list", t = t, back = back } or nil
-				end)
-				if fine and found then
-					local n = 0
-					for _, other in Facts.list do
-						n += readId(found, other) and 1 or 0
-					end
-					if n > most then
-						best, most = found, n
-					end
-				end
-			end
-			if i % 2000 == 0 then
-				World.breathe()
-			end
-		end
-		if best then
-			return best
-		end
-	end
-	for _, inst in shelves()[name] or {} do
-		if inst.Parent and table.find(inst.Parent:GetChildren(), inst) == number then
-			return { kind = "order", parent = Learn.pathText(Learn.pathOf(inst.Parent) or {}) }
-		end
-	end
-	return nil
-end
-
-function Learn.idOf(name)
-	if Learn.ids[name] then
-		return Learn.ids[name]
-	end
-	if Learn.idFrom then
-		local id = readId(Learn.idFrom, name)
-		if id then
-			Learn.ids[name] = id
-			return id
-		end
-	end
-	if Game.numbers[name] then
-		return Game.numbers[name] + Learn.shift
-	end
-	return not Learn.badNumbers and Config.Calls.Numbers[name] or nil
-end
-
-local function idKnown(name, number)
-	if Learn.idOf(name) == number then
-		return true
-	elseif Learn.ids[name] then
-		return false
-	end
-	local source = Learn.idFrom or findSource(name, number)
-	if source and readId(source, name) == number then
-		Learn.maybeIds = source
-		return true
-	end
-	return false
-end
-
--- What a call was about -----------------------------------------------------------------------------------------------------------
--- the subject for a block that should stand (or stands) at a place of the design
-function Learn.subject(b, plot)
-	local world = World.toWorld(plot, b)
-	local fact = Facts.blocks[b.n]
-	local spot = Vector3.new()
-	if fact and b.r then
-		spot = Vector3.new(Grid.apply(Grid.Turns[b.r], fact.spot[1], fact.spot[2], fact.spot[3]))
-	end
-	return { b = b, n = b.n, world = world, rel = plot.frame:ToObjectSpace(world), spot = spot, plot = plot, home = World.mine().home }
-end
-
--- the subject for a live block
-function Learn.subjectOf(inst, plot)
-	local parts = World.partsOf(inst)
-	local world = World.originOf(inst, parts)
-	local rel = plot.frame:ToObjectSpace(world)
-	local code, off = Grid.turnOf(World.rows(rel))
-	local name = World.typeOf(inst)
-	local fact = Facts.blocks[name]
-	local spot = Vector3.new()
-	if fact and code and off < 0.02 then
-		spot = Vector3.new(Grid.apply(Grid.Turns[code], fact.spot[1], fact.spot[2], fact.spot[3]))
-	end
-	return { n = name, world = world, rel = rel, spot = spot, plot = plot, home = World.mine().home, block = inst, parts = parts, part = parts[1] }
-end
-
-local env = {
-	idOf = Learn.idOf,
-	idKnown = idKnown,
-	template = Learn.template,
-	pathOf = Learn.pathOf,
-	resolve = Learn.resolve,
-	codeOf = function(material)
-		return Learn.codes[material]
-	end,
-	me = me,
-	isMine = function(inst)
-		local home = World.mine().home
-		return home ~= nil and inst:IsDescendantOf(home)
-	end,
-	-- what a block can be attached to: the nearest block of my build, or the plot
-	neighbour = function(r)
-		local best, far = r.plot.part, math.huge
-		for _, inst in World.mine().blocks do
-			local p = inst.Parent and (inst:IsA("BasePart") and inst or inst:FindFirstChildWhichIsA("BasePart", true))
-			if p then
-				local d = (p.Position - r.world.Position).Magnitude
-				if d < far then
-					best, far = p, d
-				end
-			end
-		end
-		return best
-	end,
-}
-Learn.env = env
-
--- Recording ------------------------------------------------------------------------------------------------------------------------
--- One hook per client life. Running the script again only changes who listens; the hook itself stays, because calls may still be
--- inside it.
-function Learn.record()
-	local shared = getgenv()
-	local before = shared.__PCB_RECORDER
-	if before and before.all ~= nil then
-		before.sink = Learn.sink
-		return true
-	elseif before then
-		before.sink = nil -- from an older version of this script
-	end
-	if not (hookmetamethod and getnamecallmethod and checkcaller) then
-		return false, "your executor has no hookmetamethod, so I can't watch the game's calls"
-	end
-	local recorder = { sink = Learn.sink, all = false } -- all = also what I make the game send
-	local wrap = newcclosure or function(f)
-		return f
-	end
-	local original
-	original = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-		local sink = recorder.sink
-		if sink then
-			local method = getnamecallmethod()
-			if METHODS[method] and (recorder.all or not checkcaller()) then
-				local packed = table.pack(...)
-				for i = 1, packed.n do
-					packed[i] = Args.snapshot(packed[i])
-				end
-				task.defer(sink, self, method, packed, os.clock())
-			end
-		end
-		return original(self, ...)
-	end))
-	if hookfunction then
-		for class, method in { RemoteEvent = "FireServer", RemoteFunction = "InvokeServer" } do
-			local target = (Instance.new(class :: any) :: any)[method]
-			local before
-			before = hookfunction(target, wrap(function(self, ...)
-				local sink = recorder.sink
-				if sink and (recorder.all or not checkcaller()) then
-					local packed = table.pack(...)
-					for i = 1, packed.n do
-						packed[i] = Args.snapshot(packed[i])
-					end
-					task.defer(sink, self, method, packed, os.clock())
-				end
-				return before(self, ...)
-			end))
-		end
-	end
-	shared.__PCB_RECORDER = recorder
-	return true
-end
-
-function Learn.sink(remote, method, packed, at)
-	if typeof(remote) ~= "Instance" then
-		return
-	end
-	local h = Learn.heard[remote]
-	if not h then
-		h = { since = at, n = 0, rate = 0 }
-		Learn.heard[remote] = h
-	end
-	h.n += 1
-	h.sample, h.method = packed, method
-	if at - h.since > 5 then
-		h.rate, h.since, h.n = h.n / (at - h.since), at, 0
-	end
-	if h.rate > 4 or h.n > 25 then
-		return -- a heartbeat, not something the player did
-	end
-	table.insert(Learn.calls, { remote = remote, method = method, args = packed, at = at })
-	if #Learn.calls > 60 then
-		table.remove(Learn.calls, 1)
-	end
-	Learn.lookForChanges(at)
-end
-
--- Rules ----------------------------------------------------------------------------------------------------------------------------
-function Learn.has(action)
-	return Learn.rules[action] ~= nil
-end
-
-function Learn.why(action)
-	return Learn.gaveUp[action] or Learn.problems[action] or "not tested yet, I find it out by myself at the first build"
-end
-
--- the best explanation among the recent calls for something that just happened
-local function explain(action, r, at)
-	local best, problem
-	for i = #Learn.calls, 1, -1 do
-		local call = Learn.calls[i]
-		if at - call.at <= KEEP and call.at - at < 0.3 then
-			local tree, why = Args.capture(call.args, r, env)
-			if tree then
-				local roles, score = Args.roles(tree), 0
-				local complete = true
-				for _, need in NEEDS[action] do
-					complete = complete and roles[need] == true
-				end
-				for _ in roles do
-					score += 1
-				end
-				score -= (at - call.at) * 0.2
-				if complete and (not best or score > best.score) then
-					best = { score = score, tree = tree, call = call, roles = roles }
-				elseif not complete and not problem then
-					problem = string.format("%s was called, but I can't see %s in it", call.remote.Name, table.concat(NEEDS[action], " and "))
-				end
-			else
-				problem = problem or string.format("%s was called, but %s", call.remote.Name, why)
-			end
-		end
-	end
-	return best, problem or "no call of the game came shortly before it"
-end
-
-local function commit(action, found)
-	local path = Learn.keep(found.call.remote)
-	Learn.rules[action] = { remote = path, method = found.call.method, tree = found.tree, proven = false, note = Args.explain(found.tree), turns = found.roles.turn == true or nil }
-	Learn.problems[action] = nil
-	Learn.save()
-	if Learn.onChange then
-		Learn.onChange(action, string.format("%s:%s (%s)", Learn.pathText(path), found.call.method, Learn.rules[action].note))
-	end
-	return true
-end
-
--- Watching the plot ------------------------------------------------------------------------------------------------------------------
-local mine = {} -- [block] = { colours, materials, values } as last seen
-local function look(inst)
-	local s = { c = {}, t = {}, v = {} }
-	for i, p in World.partsOf(inst) do
-		s.c[i], s.t[i] = World.hex(p.Color), p.Material.Name
-	end
-	for key, d in World.valuesOf(inst) do
-		s.v[key] = d.Value
-	end
-	return s
-end
-
-local function isMine(inst)
-	local my = World.mine()
-	if my.home and inst:IsDescendantOf(my.home) then
-		return my.plot ~= nil
-	end
-	local p = inst:FindFirstChildWhichIsA("BasePart", true)
-	local plot = World.plotAt(p and p.Position or inst:GetPivot().Position)
-	return plot ~= nil and plot.owner == me
-end
-
-local looked = -math.huge -- when a new block last made me look for my folder
-local function appeared(inst)
-	local at = os.clock()
-	local home = World.mine().home
-	if home and home:IsDescendantOf(workspace) and not inst:IsDescendantOf(home) then
-		return -- not part of what I build: somebody else's, or my own aircraft that was just spawned
-	end
-	-- its parts may arrive a moment later
-	for _ = 1, 10 do
-		if inst:FindFirstChildWhichIsA("BasePart", true) or inst:IsA("BasePart") then
-			break
-		end
-		task.wait(0.05)
-	end
-	if not inst.Parent or not isMine(inst) or not (World.isBlock(inst) or World.shaped(inst)) then
-		return
-	end
-	local my = World.mine()
-	if not (my.home and inst:IsDescendantOf(my.home)) then
-		if os.clock() - looked > 1 then
-			looked = os.clock()
-			World.refresh()
-			my = World.mine()
-		end
-		if not (my.home and inst:IsDescendantOf(my.home)) then
-			return
-		end
-	elseif not table.find(my.blocks, inst) then
-		table.insert(my.blocks, inst)
-		my.count += 1
-	end
-	mine[inst] = look(inst)
-	if Learn.appeared then
-		Learn.appeared(inst)
-	end
-	if not my.plot or Learn.busy or not Learn.listening then
-		return
-	end
-	local rule = Learn.rules.place
-	local r = Learn.subjectOf(inst, my.plot)
-	r.placing = true
-	if rule then
-		-- one more look at a call I already know
-		for i = #Learn.calls, 1, -1 do
-			local call = Learn.calls[i]
-			if call.at <= at + 0.1 and at - call.at < KEEP and Learn.resolve(rule.remote) == call.remote then
-				Args.narrow(rule.tree, call.args, r, env)
-				Learn.noteId(rule, call.args, r.n)
-				break
-			end
-		end
-		return
-	end
-	local found, problem = explain("place", r, at)
-	if found then
-		Learn.idFrom = Learn.maybeIds or Learn.idFrom
-		Learn.noteId(found, found.call.args, r.n)
-		commit("place", found)
-	else
-		Learn.problems.place = problem
-	end
-end
-
--- keeps the number a shown block had
-function Learn.noteId(rule, args, name)
-	local function walk(node, seen)
-		if node.f then
-			for _, field in node.f do
-				walk(field.v, type(seen) == "table" and seen[field.k] or nil)
-			end
-		elseif node.o and node.o[1].h == "id" and type(seen) == "number" then
-			Learn.ids[name] = seen
-			if not Learn.idFrom then
-				Learn.idFrom = findSource(name, seen)
-			end
-		end
-	end
-	for i = 1, rule.tree.n do
-		walk(rule.tree.a[i], args[i])
-	end
-end
-
-local function vanished(inst)
-	if not mine[inst] then
-		return
-	end
-	mine[inst] = nil
-	local my = World.mine()
-	local i = table.find(my.blocks, inst)
-	if i then
-		table.remove(my.blocks, i)
-		my.count -= 1
-	end
-	if Learn.rules.delete or Learn.busy or not my.plot or not Learn.listening then
-		return
-	end
-	local found, problem = explain("delete", { n = World.typeOf(inst), block = inst, parts = {}, plot = my.plot, home = my.home }, os.clock())
-	if found then
-		commit("delete", found)
-	else
-		Learn.problems.delete = problem
-	end
-end
-
--- after a call nobody explained yet: did a colour, a material or a setting of my build change?
-function Learn.lookForChanges(at)
-	if Learn.looking or Learn.busy or (Learn.rules.paint and Learn.rules.material and Learn.rules.set) then
-		return
-	end
-	Learn.looking = true
-	task.spawn(function()
-		for _ = 1, 6 do
-			task.wait(0.2)
-			local n = 0
-			for inst, old in mine do
-				n += 1
-				if n > 400 or Learn.busy then
-					break
-				end
-				if inst.Parent then
-					local now = look(inst)
-					local my = World.mine()
-					local function subject()
-						return my.plot and Learn.subjectOf(inst, my.plot)
-					end
-					local changed = nil
-					for i, c in now.c do
-						if old.c[i] ~= c and not Learn.rules.paint and not (changed and changed.colour) then
-							changed = subject()
-							if changed then
-								changed.world, changed.colour = nil, World.color(c)
-								changed.part = changed.parts[i]
-								local found, problem = explain("paint", changed, os.clock())
-								if found then
-									commit("paint", found)
-								else
-									Learn.problems.paint = problem
-								end
-							end
-						end
-						if old.t[i] ~= now.t[i] and not Learn.rules.material and not (changed and changed.material) then
-							changed = subject()
-							if changed then
-								changed.world, changed.material = nil, now.t[i]
-								changed.part = changed.parts[i]
-								local found, problem = explain("material", changed, os.clock())
-								if found then
-									commit("material", found)
-								else
-									Learn.problems.material = problem
-								end
-							end
-						end
-					end
-					for key, v in now.v do
-						if old.v[key] ~= v and not Learn.rules.set then
-							local s = subject()
-							if s then
-								Learn.setting(s, key, v)
-								s.world = nil
-								local found, problem = explain("set", s, os.clock())
-								if found then
-									commit("set", found)
-								else
-									Learn.problems.set = problem
-								end
-							end
-						end
-					end
-					mine[inst] = now
-				end
-				if n % 20 == 0 then
-					World.breathe()
-				end
-			end
-		end
-		Learn.looking = false
-	end)
-end
-
--- fills in what a call about a setting needs
-function Learn.setting(s, key, v)
-	local d = World.valuesOf(s.block)[key]
-	local event = key:match("^(.-)@phone$") or key
-	s.value, s.valueInst = v, d
-	s.key = d and d.Name or key
-	local path, n = d and d.Name or key, d and d.Parent
-	while n and n ~= s.block and n.Name ~= "Configuration" do
-		path = n.Name .. "/" .. path
-		n = n.Parent
-	end
-	s.path, s.event = path, path ~= s.key and event or nil
-	return d ~= nil
-end
-
--- Doing ------------------------------------------------------------------------------------------------------------------------------
--- a learned call written for a subject and ready to send: { remote, method, args }, or nil and why it can't be written
-function Learn.prepare(action, r, choice)
-	local rule = Learn.rules[action]
-	if not rule then
-		return nil, Learn.why(action)
-	end
-	if rule.tool then
-		return { tool = action, remote = TOOL, method = "", args = { n = 0 }, r = r }
-	end
-	local remote = Learn.resolve(rule.remote)
-	if not remote then
-		return nil, "the call I found is gone, press Test it now in the Learn tab"
-	end
-	if (remote.ClassName == "RemoteFunction") ~= (rule.method == "InvokeServer") then
-		return nil, "the call I found changed its kind, press Test it now in the Learn tab"
-	end
-	r.placing = action == "place"
-	local args, problem = Args.build(rule.tree, r, env, choice)
-	if not args then
-		return nil, problem
-	end
-	return { remote = remote, method = rule.method, args = args }
-end
-
--- Each call has its own rhythm: the live game ignores a second one that comes too early. Starts with the gap from the config, gets slower
--- when calls have no effect and faster again while everything works.
-local rhythm = {} -- [remote] = { free = time of its next turn, gap }
-local function beat(remote)
-	local b = rhythm[remote]
-	if not b then
-		b = { free = 0, gap = Config.Calls.Gap }
-		rhythm[remote] = b
-	end
-	return b
-end
--- waits until it is this call's turn
-function Learn.pace(remote)
-	local b = beat(remote)
-	while os.clock() < b.free do
-		task.wait()
-	end
-	-- a frame is longer than the shortest gaps: without a known cooldown the time lost by waiting for it is made up for
-	local now = os.clock()
-	b.free = (b.gap < Config.Calls.Gap and math.max(b.free, now - b.gap) or now) + b.gap
-end
--- a call had its effect, or not. known = the config names a cooldown for it
-function Learn.went(remote, good, known)
-	local b = beat(remote)
-	b.gap = good and math.max(known and Config.Calls.Gap or Config.Calls.Least, b.gap * 0.98) or math.min(0.25, b.gap * 1.15)
-end
-
--- one job at a time for the game's own tool; it is put away when nothing more comes
-local using, uses = false, 0
-local function useTool(call)
-	uses += 1
-	while using do
-		task.wait()
-	end
-	using = true
-	local r, tool = call.r, Learn.tool
-	local ok, answer, why, extra = pcall(function()
-		if call.tool == "place" then
-			return tool.place(r.b, r.plot)
-		elseif call.tool == "delete" then
-			return tool.delete(r.block, r.plot or World.mine().plot)
-		end
-		return tool.paint(r.part, r.colour)
-	end)
-	using = false
-	if ok and extra and call.tool == "paint" and Learn.has("delete") and extra.Parent and World.mine().plot then
-		Learn.call("delete", Learn.subjectOf(extra, World.mine().plot)) -- the click built a block instead
-	end
-	local turn = uses
-	task.delay(1.5, function()
-		if turn == uses and not using then
-			tool.done()
-		end
-	end)
-	if not ok or not answer then
-		Learn.lastError = tostring(not ok and answer or why)
-		return nil
-	end
-	return answer
-end
-
--- sends it and gives back the game's answer; yields when the game answers at all
-function Learn.send(call)
-	if call.tool then
-		return useTool(call)
-	end
-	local args = call.args
-	if call.method == "InvokeServer" then
-		local ok, answer = pcall(call.remote.InvokeServer, call.remote, table.unpack(args, 1, args.n))
-		if not ok then
-			Learn.lastError = tostring(answer)
-			return nil
-		end
-		return answer
-	end
-	call.remote:FireServer(table.unpack(args, 1, args.n))
-	return nil
-end
-
--- all at once when it is its turn, without waiting for the answer
-function Learn.call(action, r, choice)
-	local call, problem = Learn.prepare(action, r, choice)
-	if not call then
-		return nil, problem
-	end
-	Learn.pace(call.remote)
-	task.spawn(Learn.send, call)
-	return call
-end
-
--- the call that empties my whole plot, or nil. For when everything on it shall go anyway
-function Learn.wipe()
-	local remote = Game.call(Config.Calls.clear)
-	return remote and { remote = remote, method = remote.ClassName == "RemoteFunction" and "InvokeServer" or "FireServer", args = { n = 0 } } or nil
-end
-
--- Keeping ------------------------------------------------------------------------------------------------------------------------------
-local function fileName()
-	return string.format("%s/learned_%d_v%d.json", Config.Folder, game.PlaceId, game.PlaceVersion)
-end
-Learn.fileName = fileName
-
-function Learn.save()
-	if not (writefile and makefolder and isfolder) then
-		return false, "your executor can't write files, so I have to test again next time"
-	end
-	if not isfolder(Config.Folder) then
-		makefolder(Config.Folder)
-	end
-	local from = Learn.idFrom
-	if from and from.kind == "table" then
-		from = nil -- lives in memory only; the numbers themselves are kept
-	end
-	-- the way through the game's own tool is slow: at the next start I look for a better one again
-	local rules = {}
-	for action, rule in Learn.rules do
-		rules[action] = not rule.tool and rule or nil
-	end
-	local ok, text = pcall(HttpService.JSONEncode, HttpService, {
-		script = Config.Version, format = FORMAT, placeId = game.PlaceId, placeVersion = game.PlaceVersion,
-		rules = rules, ids = Learn.ids, idFrom = from, nudge = Learn.nudge, limits = Learn.limits, offset = World.offset, way = World.way,
-		codes = Learn.codes, shift = Learn.shift, badNumbers = Learn.badNumbers, probed = Learn.probed,
-	})
-	if not ok then
-		return false, tostring(text)
-	end
-	writefile(fileName(), text)
-	return true, fileName()
-end
-
-function Learn.load()
-	if not (readfile and isfile) or not isfile(fileName()) then
-		return false, "nothing learned yet for game version " .. game.PlaceVersion
-	end
-	local ok, data = pcall(function()
-		return HttpService:JSONDecode(readfile(fileName()))
-	end)
-	if not ok or type(data) ~= "table" or data.format ~= FORMAT or data.placeVersion ~= game.PlaceVersion or data.placeId ~= game.PlaceId then
-		return false, "the saved file is damaged or from another version, so I test again"
-	end
-	Learn.rules, Learn.ids, Learn.idFrom, Learn.nudge, Learn.limits = {}, data.ids or {}, data.idFrom, data.nudge or {}, data.limits or {}
-	Learn.codes, Learn.shift, Learn.badNumbers, Learn.probed = data.codes or {}, data.shift or 0, data.badNumbers == true, data.probed or 0
-	for action, rule in data.rules or {} do
-		-- only what has worked before
-		Learn.rules[action] = rule.proven and rule or nil
-	end
-	if not World.measured and data.offset then
-		World.offset, World.offsetFrom, World.way = data.offset, "learned earlier in this version", data.way or World.way
-	end
-	return true, "I remember what I learned in game version " .. game.PlaceVersion
-end
-
-function Learn.forget()
-	Learn.rules, Learn.ids, Learn.idFrom, Learn.nudge, Learn.problems, Learn.limits = {}, {}, nil, {}, {}, {}
-	Learn.codes, Learn.gaveUp, Learn.shift, Learn.badNumbers, Learn.probed, Learn.answers = {}, {}, 0, false, 0, false
-	table.clear(rhythm)
-	if delfile and isfile and isfile(fileName()) then
-		delfile(fileName())
-	end
-end
-
--- reads what was found out before and keeps an eye on the blocks of my plot. The game's own calls are left alone
-function Learn.open()
-	if Learn.links then
-		return
-	end
-	Learn.load()
-	Learn.links = {
-		workspace.DescendantAdded:Connect(function(inst)
-			-- a model without a name counts when it lands right among my blocks
-			if World.isBlock(inst) or inst:IsA("Model") and inst.Parent == World.mine().home then
-				task.defer(appeared, inst)
-			end
-		end),
-		workspace.DescendantRemoving:Connect(function(inst)
-			if mine[inst] then
-				task.defer(vanished, inst)
-			end
-		end),
-	}
-	Learn.remember()
-end
-
--- the same, and watches the game's own calls
-function Learn.start()
-	Learn.open()
-	local ok, why = Learn.record()
-	Learn.recorder = not ok and why or nil
-	Learn.remember()
-	Learn.listening = ok
-	return ok, why
-end
-
--- Lets the game's own tool do something (act) while I watch which call it sends. Gives back what act gave back; whether the call was
--- understood shows in Learn.has(action)
-function Learn.lesson(action, act)
-	local ok, why = Learn.record()
-	if not ok then
-		return nil, why
-	end
-	local recorder, busy = getgenv().__PCB_RECORDER, Learn.busy
-	table.clear(Learn.calls)
-	Learn.remember()
-	Learn.busy, Learn.listening, recorder.all = false, true, true
-	local fine, out, problem = pcall(act)
-	local start = os.clock()
-	-- a call I know already gets one more look, which needs a moment too
-	while fine and out and os.clock() - start < (Learn.has(action) and 0.4 or 3) do
-		task.wait()
-	end
-	Learn.busy, Learn.listening, recorder.all, recorder.sink = busy, false, false, nil
-	return fine and out or nil, fine and problem or not fine and tostring(out) or nil
-end
-
--- takes note of how every block of my build looks right now
-function Learn.remember()
-	table.clear(mine)
-	for i, inst in World.mine().blocks do
-		if i > 400 then
-			break
-		end
-		mine[inst] = look(inst)
-		if i % 20 == 0 then
-			World.breathe()
-		end
-	end
-end
-
-function Learn.stop()
-	local recorder = getgenv().__PCB_RECORDER
-	if recorder then
-		recorder.sink = nil
-	end
-	for _, link in Learn.links or {} do
-		link:Disconnect()
-	end
-	Learn.links = nil
-	Learn.listening = false
-end
-
--- everything I saw, for whoever wants to help when something can't be learned. Holds no names of other players.
-function Learn.report()
-	local out = { string.format("Plane Crazy Builder %s, place %d version %d", Config.Version, game.PlaceId, game.PlaceVersion) }
-	local function add(...)
-		table.insert(out, string.format(...))
-	end
-	local caps = {}
-	for _, name in { "require", "getgc", "getconnections", "firesignal", "setthreadidentity", "getloadedmodules", "isnetworkowner", "queue_on_teleport", "hookmetamethod", "hookfunction", "writefile", "setclipboard", "islclosure", "decompile", "getsenv" } do
-		table.insert(caps, name .. (getfenv()[name] and "" or " (missing)"))
-	end
-	for _, name in { "getupvalues", "getconstants" } do
-		table.insert(caps, name .. (((debug :: any)[name] or getfenv()[name]) and "" or " (missing)"))
-	end
-	add("executor: %s", table.concat(caps, ", "))
-	add("grid: %s, shift %s", World.offsetFrom, World.offset and table.concat(World.offset, ", ") or "unknown")
-	add("plots: %d, builds: %d, block types on my list: %d", #World.plots, #World.entries, Facts.count)
-	for _, p in World.plots do
-		if p.owner == me then
-			add("my plot: %s size %s at %s", Learn.pathText(Learn.pathOf(p.part) or { "?" }), Args.show(p.part.Size), Args.show(p.frame))
-		end
-	end
-	local my = World.mine()
-	add("my build: %d blocks in %s", my.count, my.home and Learn.pathText(Learn.pathOf(my.home) or { "?" }) or "no folder")
-	for _, action in Learn.ACTIONS do
-		local rule = Learn.rules[action]
-		if rule and rule.tool then
-			add("%s: %s", action, rule.note)
-		elseif rule then
-			add("%s: %s:%s%s", action, Learn.pathText(rule.remote), rule.method, rule.proven and " (works)" or " (not sure yet)")
-			add("   reads as: %s", Args.explain(rule.tree))
-		else
-			add("%s: %s", action, Learn.why(action))
-		end
-	end
-	local n = 0
-	for _ in Learn.ids do
-		n += 1
-	end
-	add("block numbers: %d seen, %d tried, others from %s%s", n, Learn.probed, Learn.idFrom and Learn.idFrom.kind or Game.from, Learn.shift ~= 0 and " shifted by " .. Learn.shift or "")
-	if next(Learn.codes) then
-		local list = {}
-		for material, code in Learn.codes do
-			table.insert(list, material .. " = " .. tostring(code))
-		end
-		table.sort(list)
-		add("material letters: %s", table.concat(list, ", "))
-	end
-	if next(Learn.heard) then
-		add("calls seen:")
-	end
-	for remote, h in Learn.heard do
-		local shown = {}
-		for i = 1, h.sample.n do
-			shown[i] = Args.show(h.sample[i])
-		end
-		add("   %s:%s x%d %s", Learn.pathText(Learn.pathOf(remote) or { remote.Name }), h.method, h.n, table.concat(shown, " | "))
-	end
-	if Learn.lastError then
-		add("last error of a call: %s", Learn.lastError)
-	end
-	if Learn.tool and #Learn.tool.log > 0 then
-		add("last steps with the game's own build tool:\n   %s", table.concat(Learn.tool.log, "\n   "))
-	end
-	return table.concat(out, "\n")
-end
-
-return Learn
-end
-__modules["Builder"] = function()
--- Puts a design on the plot: compares what should stand there with what does stand there, and then places, paints and sets only
--- the difference. Every block is checked after placing. The same comparison repairs a damaged build.
-local Args = import("Args")
-local Config = import("Config")
-local Facts = import("Facts")
-local Grid = import("Grid")
-local Learn = import("Learn")
-local Sculpt = import("Sculpt")
-local World = import("World")
-
-local Builder = {
-	speed = 6, -- 1..10, most calls at the same time
-	job = nil, -- the running build: { phase, done, total, paused, stop }
-	history = {}, -- finished jobs, for undo
-	onProgress = nil, -- fn(job)
-	onLog = nil, -- fn(text)
-}
-
-local abs, max, min = math.abs, math.max, math.min
-local round = Grid.round
-local cellKey = Sculpt.cellKey
-local REFUSED = "the server did not take it"
-Builder.REFUSED = REFUSED
-local TRIES = 6
-
-local function log(text, ...)
-	if Builder.onLog then
-		Builder.onLog(select("#", ...) > 0 and string.format(text, ...) or text)
-	end
-end
-
-local function shown(n)
-	return Facts.blocks[n] and Facts.blocks[n].shown or n
-end
-
--- Comparing ------------------------------------------------------------------------------------------------------------------
-local function place(b)
-	return string.format("%s %d %d %d", b.n, round(b.x * 20), round(b.y * 20), round(b.z * 20))
-end
-
-local PLAIN = { Chassis = true, Wings = true }
-local alike = {}
--- two turns that make no difference to anybody: the same space is filled and the block does nothing
-local function sameLook(n, a, b)
-	if a == b then
-		return true
-	end
-	local fact = Facts.blocks[n]
-	if not a or not b or not fact or not PLAIN[fact.category] or not Facts.shapes[n] or n:find("ControlSurface") then
-		return false
-	end
-	local id = n .. a .. "_" .. b
-	if alike[id] == nil then
-		local function key(code)
-			local list = {}
-			for _, c in Sculpt.filled({ n = n, x = 0, y = Config.Plot.FirstLayer, z = 0, r = code }) or {} do
-				table.insert(list, table.concat(c, ","))
-			end
-			table.sort(list)
-			return table.concat(list, ";")
-		end
-		-- with the same middle the space must be the same too
-		alike[id] = key(a) == key(b)
-	end
-	return alike[id]
-end
-
-local function sameTurn(want, have)
-	if want.m or have.m then
-		local a, b = Grid.matrixOf(want), Grid.matrixOf(have)
-		for i = 1, 9 do
-			if abs(a[i] - b[i]) > 0.02 then
-				return false
-			end
-		end
-		return true
-	end
-	return sameLook(want.n, want.r, have.r)
-end
-
--- a live block as a row of a design, without colours and settings
-local function rowOf(inst, plot)
-	local origin = World.originOf(inst)
-	local rel = plot.frame:ToObjectSpace(origin)
-	local o = World.offset or { 0, 0, 0 }
-	local m = World.rows(rel)
-	local code, off = Grid.turnOf(m)
-	local b = { n = World.typeOf(inst), x = rel.X - o[1], y = rel.Y - o[2], z = rel.Z - o[3], inst = inst }
-	if code and off < 0.02 then
-		b.r = code
-	else
-		b.m = m
-	end
-	return b
-end
-
-Builder.rowOf, Builder.sameTurn = rowOf, sameTurn
-
--- everything that stands on my plot, by place
-local function survey(plot)
-	local at, list = {}, {}
-	for i, inst in World.mine().blocks do
-		if inst.Parent then
-			local b = rowOf(inst, plot)
-			at[place(b)] = b
-			table.insert(list, b)
-		end
-		if i % 60 == 0 then
-			World.breathe()
-		end
-	end
-	return at, list
-end
-
--- Order ------------------------------------------------------------------------------------------------------------------------
--- who touches whom, by cells; blocks turned freely have no cells and go last
-local STEPS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
-local function neighbours(todo, standing)
-	local at = {}
-	for i, b in todo do
-		b.cells = b.r and Sculpt.cellsOf(b) or {}
-		for _, c in b.cells do
-			at[cellKey(c[1], c[2], c[3])] = i
-		end
-		if i % 200 == 0 then
-			World.breathe()
-		end
-	end
-	local held = {}
-	for i, b in standing do
-		for _, c in b.r and Sculpt.cellsOf(b) or {} do
-			held[cellKey(c[1], c[2], c[3])] = true
-		end
-		if i % 200 == 0 then
-			World.breathe()
-		end
-	end
-	for i, b in todo do
-		b.near, b.root = {}, false
-		local seen = { [i] = true }
-		for _, c in b.cells do
-			if c[2] == 0 then
-				b.root = true
-			end
-			for _, s in STEPS do
-				local key = cellKey(c[1] + s[1], c[2] + s[2], c[3] + s[3])
-				local other = at[key]
-				if other and not seen[other] then
-					seen[other] = true
-					table.insert(b.near, other)
-				end
-				b.root = b.root or held[key] == true
-			end
-		end
-	end
-end
-
--- Substitutes --------------------------------------------------------------------------------------------------------------------
-local STAND_IN = {
-	OPRocketEngine = { "RocketEngine", "SmallJet" }, RocketEngine = { "SmallJet" }, LargeJet = { "SmallJet" }, HugeJet = { "LargeJet", "SmallJet" }, LargeRocketEngine = { "RocketEngine" },
-	HugeRocketEngine = { "RocketEngine" }, MotorBlock2 = { "MotorBlock" }, PilotSeat = { "VehicleSeat", "Seat" }, HeliumBlock = { "BlockStd" }, HarpoonBlock = { "Gun" },
-}
--- the type that fills the space of `b` best without being refused itself
-local function standIn(b, refused)
-	for _, name in STAND_IN[b.n] or {} do
-		if Facts.blocks[name] and not refused[name] then
-			return name, b.r
-		end
-	end
-	local want = b.r and Facts.shapes[b.n] and Sculpt.filled(b)
-	if not want then
-		return nil
-	end
-	local best, least, turn = nil, math.huge, nil
-	for name, cells in Facts.shapes do
-		if not refused[name] and #cells == #want and Facts.blocks[name].category == "Chassis" then
-			for code = 0, 23 do
-				local s = Facts.blocks[name].spot
-				local a = Facts.blocks[b.n].spot
-				local ax, ay, az = Grid.apply(Grid.Turns[b.r], a[1], a[2], a[3])
-				local sx, sy, sz = Grid.apply(Grid.Turns[code], s[1], s[2], s[3])
-				local p = { n = name, x = b.x - ax + sx, y = b.y - ay + sy, z = b.z - az + sz, r = code }
-				local have = Sculpt.filled(p)
-				local wrong, hits = 0, 0
-				local by = {}
-				for _, c in have or {} do
-					by[cellKey(c[1], c[2], c[3])] = c
-				end
-				for _, c in want do
-					local h = by[cellKey(c[1], c[2], c[3])]
-					if h then
-						hits += 1
-						for i = 0, 31 do
-							wrong += abs(bit32.extract(c[4], i) - bit32.extract(h[4], i)) + abs(bit32.extract(c[5], i) - bit32.extract(h[5], i))
-						end
-					end
-				end
-				if hits == #want and wrong < least then
-					best, least, turn = p, wrong, code
-				end
-			end
-		end
-	end
-	World.breathe()
-	return best and best.n, turn, best
-end
-
--- Calls that wait for their effect --------------------------------------------------------------------------------------------------
-local ping = 0.15 -- seconds until an effect shows, learned while building
-local function patience(call)
-	-- the game's own tool has to aim first
-	return call and call.tool and 12 or math.clamp(ping * 4 + 0.35, 0.7, 4)
-end
--- how many blocks at a time: the game's own tool does one after the other
-local function atOnce(action, most)
-	local rule = Learn.rules[action]
-	return rule and rule.tool and 1 or most
-end
-
-local function waitFor(job, fn, limit)
-	local start = os.clock()
-	while not fn() do
-		if job.stop or os.clock() - start > limit then
-			return fn()
-		end
-		task.wait()
-	end
-	ping = ping * 0.8 + (os.clock() - start) * 0.2
-	return true
-end
-
--- runs work(item) for every item, several at once. work gives back true when done, false to try again later, nil to give up and
--- "later" when something else has to be answered first (never waits inside a lane, that could block the thing it waits for)
-local function lanes(job, list, work, most)
-	most = most or Builder.speed
-	local width = min(2, most)
-	local running, at, good = 0, 0, 0
-	local again = {}
-	while true do
-		while job.paused and not job.stop do
-			task.wait(0.1)
-		end
-		if job.stop then
-			break
-		end
-		local item = list[at + 1]
-		if item ~= nil then
-			at += 1
-		else
-			for i, waiting in again do
-				if waiting.t <= os.clock() then
-					item = table.remove(again, i).item
-					break
-				end
-			end
-		end
-		if item ~= nil then
-			running += 1
-			task.spawn(function()
-				local ok, result = pcall(work, item)
-				running -= 1
-				if not ok then
-					log("problem: %s", tostring(result))
-					result = nil
-				end
-				if result == "later" then
-					table.insert(again, { item = item, t = os.clock() + 0.1 })
-				elseif result == false then
-					item.tries = (item.tries or 0) + 1
-					job.retried += 1
-					good = 0
-					width = max(1, width - 1)
-					if item.tries < TRIES then
-						table.insert(again, { item = item, t = os.clock() + 0.25 * item.tries })
-					elseif item.fail then
-						item.fail()
-					end
-				elseif result == true then
-					good += 1
-					if good >= 6 then
-						good = 0
-						width = min(width + 1, most)
-					end
-				end
-			end)
-			while running >= width and not job.stop do
-				task.wait()
-			end
-		elseif running == 0 and #again == 0 then
-			break
-		else
-			task.wait()
-		end
-	end
-	while running > 0 do
-		task.wait()
-	end
-end
-
-local function progress(job, phase, done, total)
-	job.phase, job.done, job.total = phase, done, total
-	if Builder.onProgress then
-		Builder.onProgress(job)
-	end
-end
-
--- Taking away --------------------------------------------------------------------------------------------------------------------------
--- asks the game to remove a block. Gives back the call; what it did shows later
-local function takeAway(inst, plot)
-	local parts = World.partsOf(inst)
-	return Learn.call("delete", plot and #parts > 0 and Learn.subjectOf(inst, plot) or { n = World.typeOf(inst), block = inst, parts = parts, part = parts[1] })
-end
-
--- empties the whole plot with one call. Gives back true when nothing of `rows` stands any more
-local function wipe(job, rows)
-	local call = Learn.wipe()
-	if not call then
-		return false
-	end
-	progress(job, "Clearing", 0, 1)
-	Learn.pace(call.remote)
-	task.spawn(Learn.send, call)
-	local at = 1
-	return waitFor(job, function()
-		while rows[at] and not rows[at].inst.Parent do
-			at += 1
-		end
-		return rows[at] == nil
-	end, 6)
-end
-
--- Placing ---------------------------------------------------------------------------------------------------------------------------
--- how far the game puts a type from where the call says, as seen before
-local function nudged(b)
-	local k = Learn.nudge[b.n]
-	if not k then
-		return b
-	end
-	local m = Grid.matrixOf(b)
-	local dx, dy, dz = Grid.apply(m, k[1], k[2], k[3])
-	local out = table.clone(b)
-	out.x, out.y, out.z = b.x - dx, b.y - dy, b.z - dz
-	return out
-end
-
-local function placeAll(job, plot, todo, standing, result)
-	neighbours(todo, standing)
-	local rule = Learn.rules.place
-	local pending = {} -- [item] = true while its block has not shown up yet
-	local wanted = {} -- [place] = item, also for blocks that show up late
-	local types = {} -- [type] = "trying" | "good" | "refused"
-	local first = {} -- [type] = the block that tries the type out
-	local misses = {} -- [type] = tries without any success
-	local unasked = {} -- [type] = why I could not even ask for it
-	local queue, queued = {}, {}
-	local placedAny = false
-	local done = 0
-
-	local function push(i)
-		if not queued[i] then
-			queued[i] = true
-			table.insert(queue, todo[i])
-		end
-	end
-	for i, b in todo do
-		b.i = i
-		wanted[place(b)] = b
-		if b.root then
-			push(i)
-		end
-	end
-	if #queue == 0 and todo[1] then
-		push(1)
-	end
-
-	-- blocks that appear are matched with what is on the way
-	local met = {}
-	Learn.appeared = function(inst)
-		if met[inst] then
-			return
-		end
-		met[inst] = true
-		local b = rowOf(inst, plot)
-		local item = wanted[place(b)]
-		if item and sameTurn(item, b) then
-			item.inst = inst
-			return
-		end
-		-- the right type somewhere else: tells how the call has to be read
-		local nearest, far = nil, math.huge
-		for other in pending do
-			if other.n == b.n and not other.inst then
-				local d = abs(other.x - b.x) + abs(other.y - b.y) + abs(other.z - b.z)
-				if d < far then
-					nearest, far = other, d
-				end
-			end
-		end
-		if nearest then
-			nearest.wrong = b
-		else
-			result.stray += 1
-		end
-	end
-
-	-- As long as no block has landed where I wanted it, my reading of the call is a guess: one block at a time then, and the next
-	-- reading after two tries without any effect.
-	local readings = Args.variants(rule.tree, 8)
-	local reading, silent, version = 1, 0, 1
-	local prover = nil
-
-	local function landed(b)
-		types[b.n], misses[b.n] = "good", 0
-		placedAny, b.counted = true, true
-		result.placed += 1
-		done += 1
-		table.insert(job.placed, b)
-		progress(job, "Placing", done, #todo)
-		for _, i in b.near do
-			push(i)
-		end
-		return true
-	end
-
-	local function doubt()
-		rule.proven = false
-		version += 1
-		readings, reading, silent = Args.variants(rule.tree, 8), 1, 0
-	end
-
-	-- the block is there, but not where I wanted it: read the call again with this example
-	local function misplaced(b, call, choice)
-		local got = b.wrong
-		local want = Learn.subject(nudged(b), plot)
-		want.placing = true
-		local actual = Learn.subjectOf(got.inst, plot)
-		actual.placing = true
-		Args.narrow(rule.tree, call.args, actual, Learn.env)
-		local now = Args.build(rule.tree, want, Learn.env)
-		if now and Args.show(now) ~= Args.show(call.args) then
-			doubt()
-			return
-		end
-		local dx, dy, dz = Grid.apply(Grid.transpose(Grid.matrixOf(b)), got.x - b.x, got.y - b.y, got.z - b.z)
-		if sameTurn(b, got) and max(abs(dx), abs(dy), abs(dz)) < Grid.Cell then
-			local old = Learn.nudge[b.n] or { 0, 0, 0 }
-			Learn.nudge[b.n] = { old[1] + dx, old[2] + dy, old[3] + dz }
-			log("%s sits %.2f, %.2f, %.2f beside its cell in this game, taken into account", shown(b.n), dx, dy, dz)
-			return
-		end
-		doubt()
-		-- the first reading that writes something else for this block
-		for i, other in readings do
-			local args = Args.build(rule.tree, want, Learn.env, other)
-			if args and Args.show(args) ~= Args.show(call.args) then
-				reading = i
-				return
-			end
-		end
-	end
-
-	local function attempt(b)
-		if b.counted then
-			return true
-		end
-		if b.inst then
-			return landed(b) -- it came late, after I had stopped waiting
-		end
-		if types[b.n] == "refused" then
-			return nil
-		end
-		-- the first block of a type goes alone; the others wait for what it shows
-		if types[b.n] == "trying" and first[b.n] ~= b or prover and prover ~= b then
-			return "later"
-		end
-		if not types[b.n] then
-			types[b.n], first[b.n] = "trying", b
-		end
-		if not rule.proven then
-			prover = b
-		end
-		b.wrong = nil
-		local choice, seen = not rule.proven and readings[reading] or nil, version
-		local call, problem = Learn.prepare("place", Learn.subject(nudged(b), plot), choice)
-		if not call then
-			b.why, unasked[b.n] = problem, problem
-			types[b.n], prover = "refused", nil
-			result.why = result.why or problem
-			return nil
-		end
-		Learn.pace(call.remote)
-		if job.stop then
-			return nil
-		end
-		pending[b] = true
-		local answer, finished, refusedAt = nil, false, nil
-		task.spawn(function()
-			answer = Learn.send(call)
-			finished = true
-			if typeof(answer) == "Instance" then
-				Learn.answers = true
-				-- a block I would not notice otherwise, for example because it came without a name
-				task.wait(0.3)
-				if pending[b] and Learn.appeared and answer:IsDescendantOf(workspace) then
-					Learn.appeared(answer)
-				end
-			end
-		end)
-		waitFor(job, function()
-			if finished and not refusedAt and (answer == false or answer == nil and (Learn.answers or call.tool)) then
-				refusedAt = os.clock()
-			end
-			return b.inst ~= nil or b.wrong ~= nil or refusedAt ~= nil and os.clock() - refusedAt > 0.35
-		end, patience(call))
-		pending[b] = nil
-		Learn.went(call.remote, b.inst ~= nil, true)
-		if b.inst then
-			if not rule.proven and seen == version then
-				rule.proven = true
-				Args.prefer(rule.tree, choice)
-				Learn.save()
-			end
-			prover = nil
-			return landed(b)
-		end
-		if b.wrong then
-			local inst = b.wrong.inst
-			if seen == version and not call.tool then
-				misplaced(b, call)
-			end
-			if Learn.has("delete") then
-				local away = takeAway(inst, plot)
-				waitFor(job, function()
-					return inst.Parent == nil
-				end, patience(away))
-			else
-				result.stray += 1
-			end
-			return false
-		end
-		misses[b.n] = (misses[b.n] or 0) + 1
-		if not rule.proven and seen == version then
-			silent += 1
-			if silent >= 2 and reading < #readings then
-				reading, silent = reading + 1, 0
-				b.tries = 0
-			end
-		end
-		return false
-	end
-
-	local amount = {}
-	for _, b in todo do
-		amount[b.n] = (amount[b.n] or 0) + 1
-	end
-	local gaveUp = {} -- [type] = blocks that could not be placed before one worked
-	for _, b in todo do
-		b.fail = function()
-			if types[b.n] ~= "good" then
-				-- one bad place says little about a type; the second block decides
-				gaveUp[b.n] = (gaveUp[b.n] or 0) + 1
-				if gaveUp[b.n] >= min(2, amount[b.n]) then
-					types[b.n] = "refused"
-				else
-					types[b.n], first[b.n] = nil, nil
-				end
-			end
-			prover = nil
-			b.why = b.why or REFUSED
-			for _, k in b.near do
-				push(k)
-			end
-		end
-	end
-	while true do
-		lanes(job, queue, attempt, atOnce("place"))
-		if job.stop then
-			break
-		end
-		table.clear(queue)
-		-- nothing works at all: do not hammer the server
-		if not placedAny and result.placed == 0 and next(types) then
-			result.stopped, result.silent = true, true
-			result.why = result.why or "The game answered none of my calls with a block, so I stopped."
-			break
-		end
-		-- pieces that touch nothing built so far
-		local more = false
-		for i in todo do
-			if not queued[i] then
-				push(i)
-				more = true
-				break
-			end
-		end
-		if not more then
-			break
-		end
-	end
-	-- what a slow server left out, up to three more rounds
-	for _ = 1, 3 do
-		if job.stop or result.stopped then
-			break
-		end
-		table.clear(queue)
-		for _, b in todo do
-			if types[b.n] == "good" and not b.counted then
-				b.tries = 0
-				table.insert(queue, b)
-			end
-		end
-		if #queue == 0 then
-			break
-		end
-		local before = result.placed
-		lanes(job, queue, attempt, atOnce("place"))
-		if result.placed == before then
-			break
-		end
-	end
-	Learn.appeared = nil
-
-	-- types the server does not give me
-	local left, refusedTypes = {}, {}
-	for _, b in todo do
-		if not b.inst then
-			if types[b.n] == "refused" and not result.stopped then
-				b.why = b.why or unasked[b.n]
-				refusedTypes[b.n] = refusedTypes[b.n] or {}
-				table.insert(refusedTypes[b.n], b)
-			elseif not job.stop and not result.stopped then
-				table.insert(left, b)
-			end
-		end
-	end
-	return left, refusedTypes
-end
-
--- Painting and settings ----------------------------------------------------------------------------------------------------------------
-local function apart(a, b)
-	return abs(a // 65536 - b // 65536) + abs(a // 256 % 256 - b // 256 % 256) + abs(a % 256 - b % 256)
-end
-
-local function paintAll(job, plot, pairs_, result)
-	local todo = {}
-	for i, p in pairs_ do
-		local b, inst = p[1], p[2]
-		if b.c or b.t or b.cs or b.ts then
-			local parts = World.partsOf(inst)
-			for k = 1, #parts do
-				local part = parts[k]
-				if k == 1 or part.Transparency < 0.95 then
-					local c = b.cs and b.cs["#" .. k] or b.c
-					local t = b.ts and b.ts["#" .. k] or b.t
-					if c and apart(World.hex(part.Color), c) > 4 then
-						table.insert(todo, { action = "paint", k = k, b = b, inst = inst, part = part, parts = parts, want = c })
-					end
-					if t and part.Material.Name ~= t then
-						table.insert(todo, { action = "material", k = k, b = b, inst = inst, part = part, parts = parts, want = t })
-					end
-				end
-			end
-		end
-		if i % 40 == 0 then
-			World.breathe()
-		end
-	end
-	-- first the main part of each block: most games paint the whole block with it
-	table.sort(todo, function(x, y)
-		if x.k ~= y.k then
-			return x.k < y.k
-		end
-		return tostring(x.want) < tostring(y.want)
-	end)
-	local function right(item)
-		if item.action == "paint" then
-			return apart(World.hex(item.part.Color), item.want) <= 4
-		end
-		return item.part.Material.Name == item.want
-	end
-	local skipped, done = {}, 0
-	local list = {}
-	for _, item in todo do
-		local rule = Learn.rules[item.action]
-		if rule then
-			table.insert(list, item)
-			item.fail = function()
-				result.unpainted += 1
-				result.unpaintedWhy = result.unpaintedWhy or item.why
-			end
-		else
-			skipped[item.action] = (skipped[item.action] or 0) + 1
-		end
-	end
-	result.notLearned = result.notLearned or {}
-	for action, n in skipped do
-		result.notLearned[action] = n
-	end
-	lanes(job, list, function(item)
-		done += 1
-		if done % 5 == 0 then
-			progress(job, "Painting", min(done, #list), #list)
-		end
-		if not item.part.Parent or right(item) then
-			return true
-		end
-		local r = { n = item.b.n, block = item.inst, part = item.part, parts = item.parts, plot = plot, home = World.mine().home }
-		if item.action == "paint" then
-			r.colour = World.color(item.want)
-		else
-			r.material = item.want
-		end
-		local call, why = Learn.call(item.action, r)
-		if not call then
-			item.why = why
-			item.fail()
-			return nil
-		end
-		local good = waitFor(job, function()
-			return right(item)
-		end, patience(call))
-		Learn.went(call.remote, good)
-		if good then
-			result.painted += 1
-			Learn.rules[item.action].proven = true
-		end
-		return good
-	end, atOnce("paint", Builder.speed * 3))
-end
-
-local function setAll(job, plot, pairs_, result)
-	local list, missing = {}, 0
-	for i, p in pairs_ do
-		local b, inst = p[1], p[2]
-		if b.s then
-			local live = World.valuesOf(inst)
-			for key, want in b.s do
-				local d = live[key]
-				if d and d.Value ~= want and type(d.Value) == type(want) and not (type(want) == "number" and abs(d.Value - want) < 1e-3) then
-					table.insert(list, { b = b, inst = inst, key = key, want = want, d = d })
-				elseif not d and not key:find("@phone$") then
-					missing += 1
-				end
-			end
-		end
-		if i % 40 == 0 then
-			World.breathe()
-		end
-	end
-	result.noSuchSetting = missing
-	if #list == 0 then
-		return
-	end
-	if not Learn.has("set") then
-		result.notLearned.set = #list
-		return
-	end
-	local rule = Learn.rules.set
-	local done = 0
-	for _, item in list do
-		item.fail = function()
-			table.insert(result.unset, { n = item.b.n, key = item.key, want = item.want })
-		end
-	end
-	local readings = {} -- a key may need another reading of the call than a number
-	lanes(job, list, function(item)
-		done += 1
-		if done % 5 == 0 then
-			progress(job, "Settings", min(done, #list), #list)
-		end
-		if not item.d.Parent or item.d.Value == item.want then
-			return true
-		end
-		local parts = World.partsOf(item.inst)
-		local r = { n = item.b.n, block = item.inst, parts = parts, part = parts[1], plot = plot, home = World.mine().home }
-		if not Learn.setting(r, item.key, item.want) then
-			return nil
-		end
-		local kind = r.event and "event" or "plain"
-		readings[kind] = readings[kind] or { list = Args.variants(rule.tree, 8), at = 1 }
-		local reading = readings[kind]
-		local used = reading.at
-		local call = Learn.call("set", r, reading.list[used])
-		local good = waitFor(job, function()
-			local v = item.d.Value
-			return v == item.want or type(v) == "number" and type(item.want) == "number" and abs(v - item.want) < 1e-3
-		end, patience())
-		if call then
-			Learn.went(call.remote, good)
-		end
-		if good then
-			result.set += 1
-			rule.proven = true
-			reading.good = used
-			return true
-		end
-		if not reading.good and reading.at == used and used < #reading.list then
-			reading.at += 1
-			item.tries = max(0, (item.tries or 0) - 1)
-		end
-		return false
-	end)
-end
-
--- Clearing ------------------------------------------------------------------------------------------------------------------------------
-local function clearAll(job, plot, rows, result)
-	local done = 0
-	if #rows > 0 and (#rows > 20 or not Learn.has("delete")) then
-		-- when nothing else stands on the plot, one call can do it all
-		local going, more = {}, #World.mine().odd > 0
-		for _, b in rows do
-			going[b.inst] = true
-		end
-		for _, inst in World.mine().blocks do
-			more = more or inst.Parent ~= nil and not going[inst]
-		end
-		if not more then
-			wipe(job, rows)
-			local left = {}
-			for _, b in rows do
-				if b.inst.Parent then
-					table.insert(left, b)
-				else
-					result.deleted += 1
-				end
-			end
-			rows = left
-		end
-	end
-	if not Learn.has("delete") then
-		result.undeleted += #rows
-		return
-	end
-	for _, b in rows do
-		b.fail = function()
-			result.undeleted += 1
-		end
-	end
-	lanes(job, rows, function(b)
-		done += 1
-		if done % 5 == 0 then
-			progress(job, "Clearing", min(done, #rows), #rows)
-		end
-		if not b.inst.Parent then
-			return true
-		end
-		local call = takeAway(b.inst, plot)
-		local good = waitFor(job, function()
-			return b.inst.Parent == nil
-		end, patience(call))
-		if call then
-			Learn.went(call.remote, good, true)
-		end
-		if good then
-			result.deleted += 1
-			Learn.rules.delete.proven = true
-		end
-		return good
-	end, atOnce("delete"))
-end
--- can I take these blocks away at all?
-local function canClear(count)
-	return Learn.has("delete") or Learn.wipe() ~= nil and count >= #World.mine().blocks
-end
-
--- The whole build -------------------------------------------------------------------------------------------------------------------------
--- options: replace = "blocking" (default: remove only what stands in the way) | "all" (empty the plot first), quiet = no undo step,
---          before = fn(blueprint of my plot) for the automatic save
-function Builder.build(bp, options)
-	options = options or {}
-	local result = { placed = 0, already = 0, failed = {}, refused = {}, retried = 0, painted = 0, unpainted = 0, set = 0, unset = {}, deleted = 0, undeleted = 0, stray = 0, notLearned = {}, blocked = 0 }
-	local function stop(why)
-		result.stopped, result.why = true, why
-		log("%s", why)
-		return result
-	end
-	if Builder.job then
-		return stop("I'm still building something, stop that first")
-	end
-	if not Learn.has("place") then
-		return stop("I don't know yet how this game places blocks. " .. Learn.why("place"))
-	end
-	local job = { phase = "Looking", done = 0, total = #bp.blocks, retried = 0, placed = {}, removed = {} }
-	Builder.job = job
-	Learn.busy = true
-	local start = os.clock()
-	local ok, problem = pcall(function()
-		World.refresh()
-		local my = World.mine()
-		local plot = my.plot
-		if not plot then
-			stop("I can't find your plot. Stand on it and press Build it again.")
-			return
-		end
-		if options.before then
-			options.before(my)
-		end
-		-- what is right already, what is missing, what is in the way
-		progress(job, "Looking", 0, #bp.blocks)
-		local at, all = survey(plot)
-		local todo, standing, good = {}, {}, {}
-		local used = {}
-		for _, b in bp.blocks do
-			local have = at[place(b)]
-			if have and sameTurn(b, have) and not used[have] then
-				used[have] = true
-				table.insert(good, { b, have.inst })
-			else
-				local copy = table.clone(b)
-				copy.of = b
-				table.insert(todo, copy)
-			end
-		end
-		result.already = #good
-		local wanted = {}
-		for _, b in todo do
-			for _, c in b.r and Sculpt.cellsOf(b) or {} do
-				wanted[cellKey(c[1], c[2], c[3])] = true
-			end
-		end
-		local away = {}
-		for _, have in all do
-			if not used[have] then
-				local inWay = options.replace == "all"
-				for _, c in not inWay and have.r and Sculpt.cellsOf(have) or {} do
-					inWay = inWay or wanted[cellKey(c[1], c[2], c[3])] == true
-				end
-				if inWay then
-					table.insert(away, have)
-				else
-					table.insert(standing, have)
-				end
-			end
-		end
-		for _, p in good do
-			table.insert(standing, p[1])
-		end
-		if #away > 0 then
-			if canClear(#away) then
-				if not options.quiet then
-					-- remember them with colours and settings, so that undo can bring them back
-					local copy = World.read(my)
-					local gone = {}
-					for _, have in away do
-						gone[place(have)] = true
-					end
-					for _, b in copy.blocks do
-						if gone[place(b)] then
-							table.insert(job.removed, b)
-						end
-					end
-				end
-				log("Clearing %d blocks that are in the way", #away)
-				clearAll(job, plot, away, result)
-			else
-				result.blocked = #away
-				log("%d blocks are in the way and I can't delete them: %s", #away, Learn.why("delete"))
-			end
-		end
-		if job.stop then
-			return
-		end
-
-		if #todo > 0 then
-			log("Placing %d blocks", #todo)
-			local left, refused = placeAll(job, plot, todo, standing, result)
-			-- something else for what I may not place
-			if next(refused) and not result.stopped then
-				local names = {}
-				for n in refused do
-					names[n] = true
-				end
-				local second = {}
-				for n, list in refused do
-					local name = standIn(list[1], names)
-					table.insert(result.refused, { n = n, count = #list, used = name })
-					log("%s was refused (%d), %s", shown(n), #list, name and "using " .. shown(name) .. " instead" or "nothing fits instead")
-					for _, b in name and list or {} do
-						local other, turn, p = standIn(b, names)
-						local new = p or { n = other, x = b.x, y = b.y, z = b.z, r = turn }
-						if not p then
-							local a, z = Facts.blocks[b.n], Facts.blocks[other]
-							local dx, dy, dz = Grid.apply(Grid.Turns[b.r], z.spot[1] - a.spot[1], z.spot[2] - a.spot[2], z.spot[3] - a.spot[3])
-							new.x, new.y, new.z = b.x + dx, b.y + dy, b.z + dz
-						end
-						new.c, new.t, new.of = b.c, b.t, nil
-						table.insert(second, new)
-					end
-				end
-				if #second > 0 then
-					local before = {}
-					for _, b in todo do
-						if b.inst then
-							table.insert(before, b)
-						end
-					end
-					table.move(standing, 1, #standing, #before + 1, before)
-					local left2, refused2 = placeAll(job, plot, second, before, result)
-					table.move(left2, 1, #left2, #left + 1, left)
-					for _, list in refused2 do
-						table.move(list, 1, #list, #left + 1, left)
-					end
-					table.move(second, 1, #second, #todo + 1, todo)
-				end
-				for n, list in refused do
-					if not standIn(list[1], names) then
-						table.move(list, 1, #list, #left + 1, left)
-					end
-				end
-			end
-			-- what the place itself says about a refusal
-			local held = {}
-			for _, list in { standing, todo } do
-				for _, b in list do
-					for _, c in b.inst and b.r and Sculpt.cellsOf(b) or {} do
-						held[cellKey(c[1], c[2], c[3])] = b
-					end
-				end
-			end
-			local rx, rz, layers = World.limits(plot)
-			for _, b in left do
-				local why = b.why or REFUSED
-				for _, c in why == REFUSED and b.r and Sculpt.cellsOf(b) or {} do
-					if abs(c[1]) > rx or abs(c[3]) > rz or c[2] < 0 or c[2] >= layers then
-						why = "it lies outside the plot, and the game refused that"
-						break
-					elseif held[cellKey(c[1], c[2], c[3])] then
-						why = "it sits inside another block, and the game refused that"
-					end
-				end
-				table.insert(result.failed, { n = b.n, x = b.x, y = b.y, z = b.z, why = why })
-			end
-		end
-		if job.stop or result.stopped then
-			return
-		end
-
-		local done = good
-		for _, b in todo do
-			if b.inst then
-				table.insert(done, { b, b.inst })
-			end
-		end
-		result.pairs = done
-		paintAll(job, plot, done, result)
-		if not job.stop then
-			setAll(job, plot, done, result)
-		end
-	end)
-	Learn.appeared = nil
-	Learn.busy = false
-	Builder.job = nil
-	result.retried = job.retried
-	result.seconds = os.clock() - start
-	if not ok then
-		result.stopped, result.why = true, "My own mistake: " .. tostring(problem)
-		log("%s", result.why)
-	elseif job.stop then
-		result.stopped, result.why = true, "Stopped by you"
-	end
-	if not options.quiet and (#job.placed > 0 or #job.removed > 0) then
-		table.insert(Builder.history, { name = bp.name, placed = job.placed, removed = job.removed })
-		if #Builder.history > 5 then
-			table.remove(Builder.history, 1)
-		end
-	end
-	Learn.save()
-	Learn.remember()
-	job.phase, job.finished = "Done", true
-	progress(job, "Done", 1, 1)
-	return result
-end
-
-function Builder.pause(on)
-	if Builder.job then
-		Builder.job.paused = on
-	end
-end
-function Builder.stop()
-	if Builder.job then
-		Builder.job.stop = true
-	end
-end
-
--- takes the last build away again and puts back what it had replaced
-function Builder.undo()
-	local last = table.remove(Builder.history)
-	if not last then
-		return nil, "nothing to undo"
-	end
-	if #last.placed > 0 and not canClear(#last.placed) then
-		table.insert(Builder.history, last)
-		return nil, "I can't delete blocks in this game: " .. Learn.why("delete")
-	end
-	local result = { deleted = 0, undeleted = 0 }
-	local job = { phase = "Undo", done = 0, total = #last.placed, retried = 0 }
-	Builder.job, Learn.busy = job, true
-	local plot = World.mine().plot
-	local rows = {}
-	for i = #last.placed, 1, -1 do
-		if last.placed[i].inst and last.placed[i].inst.Parent then
-			table.insert(rows, { n = last.placed[i].n, inst = last.placed[i].inst })
-		end
-	end
-	clearAll(job, plot, rows, result)
-	Builder.job, Learn.busy = nil, false
-	if #last.removed > 0 and not job.stop then
-		local back = Builder.build({ name = "undo", blocks = last.removed, meta = {} }, { quiet = true })
-		result.placed, result.failed = back.placed, back.failed
-	end
-	Learn.remember()
-	return result
-end
-
--- removes a list of my blocks (instances); rows = the same blocks as read before, so that undo can put them back
-function Builder.remove(list, copied)
-	if not canClear(#list) then
-		return nil, "I can't delete blocks in this game: " .. Learn.why("delete")
-	end
-	list = table.clone(list) -- the list of a build shrinks while its blocks go
-	local job = { phase = "Clearing", done = 0, total = #list, retried = 0 }
-	local result = { deleted = 0, undeleted = 0 }
-	Builder.job, Learn.busy = job, true
-	local rows = {}
-	for i, inst in list do
-		rows[i] = { n = World.typeOf(inst), inst = inst }
-	end
-	clearAll(job, World.mine().plot, rows, result)
-	Builder.job, Learn.busy = nil, false
-	local gone = {}
-	for i, inst in list do
-		if copied and copied[i] and not inst.Parent then
-			table.insert(gone, copied[i])
-		end
-	end
-	if #gone > 0 then
-		table.insert(Builder.history, { name = "cleared", placed = {}, removed = gone })
-		if #Builder.history > 5 then
-			table.remove(Builder.history, 1)
-		end
-	end
-	Learn.remember()
-	return result
-end
-
-return Builder
-end
-__modules["Auto"] = function()
--- Finds out by itself how this version of the game places, paints, sets and deletes blocks: it writes the calls the way public
--- scripts do, tries them on a few test blocks at the edge of my own plot, looks at what each one did, and takes the test blocks away
--- again. Nothing has to be shown by hand. When none of that works, the game's own build tool places a block while I watch which call
--- it sends; when even that call only works inside the tool, the tool does the building.
-local Args = import("Args")
-local Builder = import("Builder")
-local Config = import("Config")
-local Facts = import("Facts")
-local Game = import("Game")
-local Grid = import("Grid")
-local Learn = import("Learn")
-local Sculpt = import("Sculpt")
-local Tool = import("Tool")
-local World = import("World")
-Learn.tool = Tool
-
-local Auto = {
-	log = {}, -- every test call and what came of it, for the report
-	left = 0, -- test blocks that could not be taken away again
-	stopped = false, -- the last test was stopped by the player
-}
-local abs, max, min = math.abs, math.max, math.min
-
-local BLOCK, WEDGE, MOTOR, COLOUR = "BlockStd", "WedgeStd", "MotorBlock", 0x2A7FFF
-local TURNS = { Grid.turn("+Y", "+X"), Grid.turn("+Y", "-Z"), Grid.turn("+Z", "-X"), Grid.turn("+Y", "+X") }
--- Test spots in cells from the far corner. All lie on one side of the middle and none as far right as back, so that a game that
--- counts its cells in another way shows how.
-local SPOTS = { { 4, 7 }, { 7, 12 }, { 9, 5 }, { 12, 10 }, { 3, 14 }, { 14, 4 }, { 6, 17 }, { 11, 15 } }
-local REST = { "paint", "material", "set", "delete" }
-local NONE = "this game took none of the calls I know for that"
-local MOST = 400 -- numbers tried when the game's own list can't be read
-
-local function note(text, ...)
-	table.insert(Auto.log, string.format(text, ...))
-	if #Auto.log > 150 then
-		table.remove(Auto.log, 1)
-	end
-end
-
-local function shown(args)
-	local out = {}
-	for i = 1, args.n do
-		out[i] = Args.show(args[i])
-	end
-	return table.concat(out, " | ")
-end
-
--- Ways to write a call ----------------------------------------------------------------------------------------------------------
-local function leaf(kind, more)
-	local h = more or {}
-	h.h, h.score = kind, 10
-	return { o = { h } }
-end
-
--- cell counted from the middle of the plot (the lowest layer is 1), turn with or without a place, number, ""
-local function placeForms(plot)
-	local o = World.offset or { 0, 0, 0 }
-	local side = plot.frame.Rotation * Vector3.new(o[1], 0, o[3])
-	local function cell()
-		return leaf("point", { p = "Z", s = 0.4, k = { -side.X * 0.4, 1 - (Config.Plot.FirstLayer + o[2]) * 0.4, -side.Z * 0.4 } })
-	end
-	local function turn(place)
-		-- loose: the cell decides where the block goes, a place inside the turn is only sent along
-		return { pos = { place and { h = "point", p = "W", s = 1, k = { 0, 0, 0 }, score = 10, loose = true } or { h = "zero", score = 10 } }, rot = { { h = "turn", q = "W", code = 0, score = 10 } } }
-	end
-	return {
-		{ cell(), turn(true), leaf("id"), leaf("const", { v = "" }) },
-		{ cell(), turn(false), leaf("id"), leaf("const", { v = "" }) },
-		{ cell(), turn(false), leaf("id") },
-	}
-end
-
-local function ruleFor(remote, args)
-	local tree = { n = #args, a = args }
-	return { remote = Learn.keep(remote), method = remote.ClassName == "RemoteFunction" and "InvokeServer" or "FireServer", tree = tree, proven = false, note = Args.explain(tree) }
-end
-
--- one call on a test block, and whether it did what it should
-local function try(job, action, rule, r, done, limit)
-	Learn.rules[action] = rule
-	local call, why = Learn.prepare(action, r)
-	local start = os.clock()
-	if call then
-		Learn.pace(call.remote)
-		start = os.clock()
-		task.spawn(Learn.send, call)
-		while not done() and not job.stop and os.clock() - start < (limit or 1.5) do
-			task.wait()
-		end
-	end
-	local good = call ~= nil and done()
-	note("%s %s: %s", action, call and shown(call.args) or "not sent", good and "works" or why or "nothing happened")
-	rule.proven = good
-	if not good then
-		Learn.rules[action] = nil
-	end
-	return good, os.clock() - start
-end
-
--- Test blocks ----------------------------------------------------------------------------------------------------------------------
--- spot(type, turn) = a block on a free cell, another cell at every call; hold(block) = that place is taken now
-local function ground(plot)
-	local held = {}
-	local function hold(b)
-		for _, c in b.r and Facts.blocks[b.n] and Sculpt.cellsOf(b) or {} do
-			held[Sculpt.cellKey(c[1], c[2], c[3])] = true
-		end
-	end
-	for i, inst in World.mine().blocks do
-		if inst.Parent then
-			hold(Builder.rowOf(inst, plot))
-		end
-		if i % 60 == 0 then
-			World.breathe()
-		end
-	end
-	local rx, rz = World.limits(plot)
-	rx, rz = min(rx, Config.Plot.Reach), min(rz, Config.Plot.Reach)
-	local at = 0
-	-- roomy = in the air with three free cells on every side, where every type fits
-	return function(name, turn, roomy)
-		local around, top, layer = roomy and 3 or 1, roomy and 6 or 1, roomy and 3 or 0
-		for _ = 1, #SPOTS do
-			at = at % #SPOTS + 1
-			local x, z = rx - SPOTS[at][1], rz - SPOTS[at][2]
-			local free = not roomy or min(SPOTS[at][1], SPOTS[at][2]) >= around
-			for dx = -around, around do
-				for dz = -around, around do
-					for y = 0, top do
-						free = free and not held[Sculpt.cellKey(x + dx, y, z + dz)]
-					end
-				end
-			end
-			if free then
-				return Sculpt.place(name, x, layer, z, turn)
-			end
-		end
-		return nil
-	end, hold
-end
-
--- types of a design whose number nobody knows, for games that place by number
-local function unnumbered(bp)
-	local rule = Learn.rules.place
-	local byNumber = false
-	for _, node in rule and rule.tree.a or {} do
-		byNumber = byNumber or node.o ~= nil and node.o[1].h == "id"
-	end
-	local out = {}
-	for _, b in byNumber and Learn.probed < MOST and bp and bp.blocks or {} do
-		if not Learn.idOf(b.n) then
-			out[b.n] = true
-		end
-	end
-	return next(out) and out or nil
-end
-
--- Everything on one set of test blocks. Gives back nil when building works, or why not
-local function test(job, plot, bp)
-	local my = World.mine()
-	local empty = #my.blocks + #my.odd == 0
-	local spot, hold = ground(plot)
-	local made, fresh = {}, nil
-	Learn.appeared = function(inst)
-		if not table.find(made, inst) then
-			table.insert(made, inst)
-		end
-		fresh = inst
-	end
-	local function step(text)
-		job.phase = text
-		job.done = min(job.done + 1, job.total)
-		if Builder.onProgress then
-			Builder.onProgress(job)
-		end
-	end
-
-	-- places a block and gives back what appeared, and the call
-	local function ask(b)
-		local call, why = Learn.prepare("place", Learn.subject(b, plot))
-		if not call then
-			note("place %s: %s", b.n, tostring(why))
-			return nil
-		end
-		Learn.pace(call.remote)
-		fresh = nil
-		local answer, ended = nil, nil
-		task.spawn(function()
-			answer = Learn.send(call)
-			ended = os.clock()
-			Learn.answers = Learn.answers or typeof(answer) == "Instance"
-		end)
-		-- a game that hands back the block says no with an empty answer
-		local start, late = os.clock(), call.method == "FireServer" and 3 or 1.5
-		while not fresh and not job.stop and os.clock() - start < (call.tool and 15 or 8) and not (ended and os.clock() - ended > (answer == nil and Learn.answers and 0.3 or late)) do
-			task.wait()
-		end
-		if not fresh and typeof(answer) == "Instance" and answer:IsDescendantOf(workspace) then
-			fresh = answer
-			table.insert(made, answer)
-		end
-		note("place %s: %s", shown(call.args), fresh and "a block appeared: " .. World.typeOf(fresh) or ended and "no block, answer " .. Args.show(answer) or "no answer")
-		return fresh, call
-	end
-
-	-- does it stand where I wanted it? If not, the call is read again with what really happened
-	local function settle(rule, call, b, inst)
-		World.refresh()
-		plot = World.mine().plot or plot
-		local have = Builder.rowOf(inst, plot)
-		hold(b)
-		hold(have)
-		if have.n == b.n and max(abs(have.x - b.x), abs(have.y - b.y), abs(have.z - b.z)) < 0.06 and Builder.sameTurn(b, have) then
-			return true
-		end
-		note("wanted %s at %.2f %.2f %.2f turn %s, got %s at %.2f %.2f %.2f turn %s", b.n, b.x, b.y, b.z, tostring(b.r), have.n, have.x, have.y, have.z, tostring(have.r))
-		if have.n ~= b.n then
-			local sent, listed = Learn.idOf(b.n), Learn.idOf(have.n)
-			if sent and listed and Game.numbers[have.n] and Game.numbers[b.n] then
-				Learn.shift += sent - listed
-			elseif not Game.numbers[b.n] then
-				Learn.badNumbers, Learn.ids[b.n] = true, nil
-			end
-			Learn.ids[have.n] = sent
-		end
-		local r = Learn.subjectOf(inst, plot)
-		r.placing = true
-		if not Args.narrow(rule.tree, call.args, r, Learn.env) then
-			local tree = Args.capture(call.args, r, Learn.env)
-			if tree then
-				for i, node in tree.a do
-					node.pos = node.pos and rule.tree.a[i].pos
-				end
-				rule.tree = tree
-			end
-		end
-		rule.note = Args.explain(rule.tree)
-		note("read again as: %s", rule.note)
-		return false
-	end
-
-	-- the game's own tool does it once, and I read the call it sends. False when the tool can't do it
-	local function watch(action, act)
-		local ready, why = Tool.ready()
-		if ready then
-			step("Trying the game's own build tool")
-			local out, problem = Learn.lesson(action, act)
-			for _, line in Tool.log do
-				note("   %s", line)
-			end
-			table.clear(Tool.log)
-			note("the game's own tool, %s: %s", action, out and (Learn.has(action) and "understood as " .. Learn.pathText(Learn.rules[action].remote) .. " " .. Learn.rules[action].note or "works, but its call says nothing to me") or tostring(problem))
-			return out or false
-		end
-		note("the game's own tool can't be used: %s", tostring(why))
-		return false
-	end
-
-	local function placing()
-		local remotes, sure = Game.callsFor("place")
-		local inst, call, b
-		local function direct(from, to)
-			for _ = 1, 2 do
-				for i = from, to do
-					for _, form in placeForms(plot) do
-						b = not inst and not job.stop and spot(BLOCK, 0) or b
-						if not inst and not job.stop and b then
-							Learn.rules.place = ruleFor(remotes[i], form)
-							note("trying %s", remotes[i].Name)
-							inst, call = ask(b)
-						end
-					end
-				end
-			end
-			Learn.rules.place = inst and Learn.rules.place or nil
-		end
-		-- a turned block shows how the game reads turns
-		local function turned(rule)
-			for _, turn in TURNS do
-				b = not rule.proven and not job.stop and spot(WEDGE, turn)
-				if b then
-					inst, call = ask(b)
-					rule.proven = inst ~= nil and settle(rule, call, b, inst)
-				end
-			end
-			return rule.proven
-		end
-
-		if not spot(BLOCK, 0) then
-			return "There is no free place at the edge of your plot for my test blocks. Clear it first, then press Build it again."
-		end
-		direct(1, sure)
-		if not inst and not job.stop then
-			local shownOne = false
-			for i, try in { { BLOCK, 0 }, { WEDGE, TURNS[1] } } do
-				local want = (i == 1 or shownOne) and not job.stop and spot(try[1], try[2])
-				if want then
-					hold(want)
-					shownOne = watch("place", function()
-						return Tool.place(want, plot)
-					end) and true or shownOne
-				end
-			end
-			Tool.done()
-			if shownOne then
-				World.refresh()
-				local rule = Learn.rules.place
-				if not (rule and turned(rule)) and not job.stop then
-					note("that call only works inside the game's own tool")
-					Learn.rules.place = Learn.toolRule()
-					if Builder.onLog then
-						Builder.onLog("This game only takes blocks from its own build button, so I press that one for you. It is slower and moves your camera while I build.")
-					end
-				end
-				return nil
-			end
-			direct(sure + 1, #remotes)
-		end
-		if not inst then
-			if #remotes == 0 then
-				return "I can't find the call this game uses to place blocks, and its own build tool did not place one for me either."
-			end
-			for _, e in World.entries do
-				if e.mine and e.flying and e.count > 0 then
-					return "The game took none of my test blocks. Your build is spawned right now, so go back to building first, then press Build it again."
-				end
-			end
-			return "The game took none of the ways I know to place a block, so I stopped after a few tries."
-		end
-		local rule = Learn.rules.place
-		settle(rule, call, b, inst)
-		turned(rule)
-		return nil
-	end
-
-	local function standing()
-		for i = #made, 1, -1 do
-			if made[i].Parent then
-				return made[i]
-			end
-		end
-		return nil
-	end
-	-- a test block for everything else; an old rule that gives no block any more is thrown away
-	local function target()
-		local inst = standing()
-		if not inst then
-			local b = spot(BLOCK, 0)
-			inst = b and ask(b)
-			if inst then
-				hold(b)
-			end
-		end
-		return inst
-	end
-
-	local do_ = {}
-	function do_.paint(remote)
-		local inst = target()
-		local r = inst and Learn.subjectOf(inst, plot)
-		for _, form in r and { { leaf("part", { i = 1 }), leaf("colour") }, { leaf("block"), leaf("colour") }, { leaf("part", { i = 1 }), leaf("colour"), leaf("const", { v = "a" }) } } or {} do
-			r.colour = World.color(COLOUR)
-			if try(job, "paint", ruleFor(remote, form), r, function()
-				local c = r.part.Color
-				return abs(c.R - r.colour.R) + abs(c.G - r.colour.G) + abs(c.B - r.colour.B) < 0.03
-			end) then
-				return true
-			end
-		end
-		return false
-	end
-
-	function do_.material(remote)
-		local inst = target()
-		local r = inst and Learn.subjectOf(inst, plot)
-		if not r then
-			return false
-		end
-		-- one letter per material: which is which shows on the block
-		local rule = ruleFor(remote, { leaf("part", { i = 1 }), leaf("materialCode"), leaf("const", { v = "a" }) })
-		local codes, silent, found, limit = {}, {}, 0, 1.5
-		local function letter(l)
-			local before = r.part.Material.Name
-			Learn.codes["?"], r.material = l, "?"
-			local good, took = try(job, "material", rule, r, function()
-				return r.part.Material.Name ~= before
-			end, limit)
-			Learn.codes["?"] = nil
-			if good then
-				found += 1
-				limit = math.clamp(took * 3 + 0.2, 0.5, 1.5)
-				local now = r.part.Material.Name
-				if table.find(Facts.Materials, now) and not codes[now] then
-					codes[now] = l
-				end
-			end
-			return good
-		end
-		for _, l in Config.Calls.Letters do
-			if not job.stop and (found > 0 or #silent < 4) and not letter(l) then
-				table.insert(silent, l)
-			end
-		end
-		if found > 0 then
-			-- no change can also mean that the block had that material already
-			for _, l in silent do
-				if not job.stop then
-					letter(l)
-				end
-			end
-			Learn.codes = codes
-			rule.proven = true
-			Learn.rules.material = rule
-			return true
-		end
-		for _, form in { { leaf("part", { i = 1 }), leaf("material") }, { leaf("part", { i = 1 }), leaf("materialEnum") }, { leaf("block"), leaf("material") } } do
-			r.material = r.part.Material.Name == "Metal" and "Slate" or "Metal"
-			if try(job, "material", ruleFor(remote, form), r, function()
-				return r.part.Material.Name == r.material
-			end) then
-				return true
-			end
-		end
-		return false
-	end
-
-	function do_.set(remote)
-		local b = spot(MOTOR, 0)
-		local motor = b and ask(b)
-		if not motor then
-			return false, "I got no motor to test it on"
-		end
-		hold(b)
-		local value
-		local start = os.clock()
-		repeat
-			value = World.valuesOf(motor).Speed
-		until value or os.clock() - start > 2 or not task.wait(0.1)
-		if not value then
-			return false, "the blocks of this game show no settings I can read"
-		end
-		local r = Learn.subjectOf(motor, plot)
-		Learn.setting(r, "Speed", value.Value == 7 and 8 or 7)
-		for _, form in { { leaf("value"), leaf("valueInst") }, { leaf("valueInst"), leaf("value") } } do
-			if try(job, "set", ruleFor(remote, form), r, function()
-				return value.Value == r.value
-			end) then
-				return true
-			end
-		end
-		return false
-	end
-
-	function do_.delete(remote)
-		local inst = target()
-		local cell = Learn.rules.place and Learn.rules.place.tree.a[1]
-		for _, form in inst and { { leaf("block") }, { leaf("part", { i = 1 }) }, { { f = { { k = 1, v = leaf("block") } } } }, cell and { cell } or nil } or {} do
-			if try(job, "delete", ruleFor(remote, form), Learn.subjectOf(inst, plot), function()
-				return inst.Parent == nil
-			end) then
-				return true
-			end
-		end
-		return false
-	end
-
-	-- what no known call does, the game's own tool may do: once while I watch, and then I try its call myself
-	local function byTool(action)
-		local function act(inst)
-			if action == "delete" then
-				return Tool.delete(inst, plot)
-			end
-			return Tool.paint(World.partsOf(inst)[1], World.color(COLOUR))
-		end
-		local inst = target()
-		if not inst or not watch(action, function()
-			return act(inst)
-		end) then
-			return false
-		end
-		Tool.done()
-		local rule = Learn.rules[action]
-		inst = rule and target()
-		if inst then
-			local r = Learn.subjectOf(inst, plot)
-			r.colour = World.color(0xC4281C)
-			if try(job, action, rule, r, function()
-				return action == "delete" and inst.Parent == nil or action == "paint" and abs(r.part.Color.R - r.colour.R) + abs(r.part.Color.G - r.colour.G) < 0.03
-			end) then
-				return true
-			end
-		end
-		note("%s only works inside the game's own tool", action)
-		Learn.rules[action] = Learn.toolRule()
-		return true
-	end
-
-	local function remove(inst)
-		for _ = 1, 3 do
-			local call = inst.Parent and Learn.has("delete") and Learn.prepare("delete", Learn.subjectOf(inst, plot))
-			if not call then
-				break
-			end
-			Learn.pace(call.remote)
-			task.spawn(Learn.send, call)
-			local start = os.clock()
-			while inst.Parent and os.clock() - start < (call.tool and 12 or 1.2) do
-				task.wait()
-			end
-		end
-		return inst.Parent == nil
-	end
-
-	-- The game's own list could not be read: one number after the other is put on a test spot, and the block that appears tells what
-	-- it stands for. Only until every type the design needs is found.
-	local function count(missing)
-		for _, inst in made do
-			remove(inst)
-		end
-		-- in the air there is room for the big ones, but not every game takes a block that touches nothing
-		local b = spot(BLOCK, 0, true)
-		local floats = b and ask(b)
-		if not floats or not remove(floats) then
-			b = spot(BLOCK, 0)
-		end
-		job.total = MOST
-		while b and next(missing) and Learn.probed < MOST and not job.stop do
-			Learn.probed += 1
-			Learn.ids["?"] = Learn.probed
-			local inst = ask({ n = "?", x = b.x, y = b.y, z = b.z, r = 0 })
-			if inst then
-				local name = World.typeOf(inst)
-				Learn.ids[name] = Learn.ids[name] or Learn.probed
-				missing[name] = nil
-				if not remove(inst) then
-					break
-				end
-			end
-			step("Looking up block numbers")
-			job.done = Learn.probed
-		end
-		Learn.ids["?"] = nil
-	end
-
-	local fine, problem = pcall(function()
-		step("Testing how to place")
-		if Learn.has("place") and not target() then
-			Learn.rules.place = nil
-		end
-		local why = not Learn.has("place") and placing() or nil
-		if why then
-			return why
-		end
-		for _, action in REST do
-			if not Learn.has(action) and not Learn.gaveUp[action] and not job.stop then
-				step("Testing " .. action)
-				local good, reason = false, nil
-				local placer = Learn.rules.place and Learn.resolve(Learn.rules.place.remote)
-				for _, remote in Game.callsFor(action, placer and { [placer] = true }) do
-					if not good and not job.stop then
-						good, reason = do_[action](remote)
-					end
-				end
-				if not good and not job.stop and (action == "paint" or action == "delete") then
-					good = byTool(action)
-				end
-				if not good and not job.stop then
-					Learn.gaveUp[action] = reason or NONE
-				end
-			end
-		end
-		local missing = Learn.has("delete") and unnumbered(bp)
-		if missing then
-			count(missing)
-		end
-		return job.stop and "Stopped by you." or nil
-	end)
-	-- the test blocks go again, whatever happened
-	Auto.left = 0
-	for i = #made, 1, -1 do
-		if made[i].Parent and not remove(made[i]) then
-			Auto.left += 1
-		end
-	end
-	local wipe = Auto.left > 0 and empty and Learn.wipe()
-	if wipe then
-		Learn.pace(wipe.remote)
-		task.spawn(Learn.send, wipe)
-		local start = os.clock()
-		while standing() and os.clock() - start < 4 do
-			task.wait()
-		end
-		Auto.left = 0
-		for _, inst in made do
-			Auto.left += inst.Parent and 1 or 0
-		end
-	end
-	if not fine then
-		return "My own mistake: " .. tostring(problem)
-	end
-	return problem
-end
-
--- is there anything left to find out before this can be built?
-function Auto.known(bp)
-	Learn.open()
-	for action, rule in Learn.rules do
-		if not rule.tool and not Learn.resolve(rule.remote) then
-			Learn.rules[action] = nil
-		end
-	end
-	if not Learn.has("place") then
-		return false
-	end
-	for _, action in REST do
-		if not Learn.has(action) and not Learn.gaveUp[action] then
-			return false
-		end
-	end
-	return not Learn.has("delete") or unnumbered(bp) == nil
-end
-
--- makes sure that building works. Gives back true, or false and the reason
-function Auto.ready(bp)
-	if Auto.known(bp) then
-		return true
-	elseif Builder.job then
-		return false, "I'm still building something, stop that first."
-	end
-	World.refresh()
-	if not World.mine().plot then
-		World.claim()
-	end
-	local plot = World.mine().plot
-	if not plot then
-		return false, "I can't find your plot. Stand on it and press Build it again."
-	end
-	local job = { phase = "Testing", done = 0, total = 6, retried = 0 }
-	Builder.job, Learn.busy = job, true
-	local fine, why = pcall(test, job, plot, bp)
-	Learn.appeared, Learn.busy, Builder.job = nil, false, nil
-	Auto.stopped = job.stop == true
-	if not fine then
-		why = "My own mistake: " .. tostring(why)
-	end
-	note("result: %s", why or "building works")
-	World.refresh()
-	Learn.save()
-	Learn.remember()
-	job.finished = true
-	if Builder.onProgress then
-		Builder.onProgress(job)
-	end
-	if Learn.onChange then
-		Learn.onChange()
-	end
-	return why == nil, why
-end
-
--- forgets everything and finds it out once more
-function Auto.again(bp)
-	Learn.forget()
-	return Auto.ready(bp)
-end
-
-return Auto
-end
 __modules["Ghost"] = function()
 -- The see-through picture of a build on the plot: only on this phone, never sent to the server.
 local Look = import("Look")
@@ -12866,6 +8047,957 @@ function Ghost.frame(plot, x, y, z, turn)
 end
 
 return Ghost
+end
+__modules["Guide"] = function()
+-- Building by hand with help: shows on the plot what goes where, says which block to take, how to turn it, which colour and which
+-- settings it needs, and watches what the player does with the game's own tool. It only looks and draws on this phone. It never calls the
+-- game and never presses anything.
+local Config = import("Config")
+local Facts = import("Facts")
+local Game = import("Game")
+local Ghost = import("Ghost")
+local Grid = import("Grid")
+local Look = import("Look")
+local Paint = import("Paint")
+local Sculpt = import("Sculpt")
+local World = import("World")
+
+local me = game:GetService("Players").LocalPlayer
+local N = Config.Hand
+
+local Guide = {
+	job = nil, -- the running guide, see Guide.start
+	spots = 16, -- shown at the same time
+	painting = true, setting = true, -- what to go through once the blocks stand
+	onChange = nil, -- fn(job), something on the card changed
+	onDone = nil, -- fn(job)
+	onLog = nil, -- fn(text)
+}
+local abs, min = math.abs, math.min
+local round, cellKey = Grid.round, Sculpt.cellKey
+local CELL = Grid.Cell
+local STEPS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+local KEYS = { "R", "T", "Y" }
+local SPOT, FIRST, WRONG = 0x39E27D, 0xFFD23C, 0xFF4A3D
+local NEAR = 45 -- red, green and blue may be off by that much all together: the game's palette may not have my exact colour
+local ALIKE = 48 -- colours closer than that are painted as one, nobody wants to pick fifty shades by hand
+
+local function shown(n)
+	return Facts.blocks[n] and Facts.blocks[n].shown or n
+end
+local function log(text, ...)
+	if Guide.onLog then
+		Guide.onLog(select("#", ...) > 0 and string.format(text, ...) or text)
+	end
+end
+local function apart(a, b)
+	return abs(a // 65536 - b // 65536) + abs(a // 256 % 256 - b // 256 % 256) + abs(a % 256 - b % 256)
+end
+
+-- Comparing -------------------------------------------------------------------------------------------------------------------------------
+local function place(b)
+	return string.format("%s %d %d %d", b.n, round(b.x * 20), round(b.y * 20), round(b.z * 20))
+end
+
+local PLAIN = { Chassis = true, Wings = true }
+local filled = {}
+local function shapeOf(n, code)
+	local id = n .. "/" .. code
+	if not filled[id] then
+		local list = {}
+		for _, c in Sculpt.filled({ n = n, x = 0, y = Config.Plot.FirstLayer, z = 0, r = code }) or {} do
+			table.insert(list, table.concat(c, ","))
+		end
+		table.sort(list)
+		filled[id] = table.concat(list, ";")
+	end
+	return filled[id]
+end
+-- two turns that make no difference to anybody: the same space is filled and the block does nothing
+local function sameLook(n, a, b)
+	if a == b then
+		return true
+	end
+	local fact = Facts.blocks[n]
+	if not a or not b or not fact or not PLAIN[fact.category] or not Facts.shapes[n] or n:find("ControlSurface") then
+		return false
+	end
+	return shapeOf(n, a) == shapeOf(n, b)
+end
+Guide.alike = sameLook
+
+-- type and turn, the same for all turns that look alike
+local kinds = {}
+local function kindOf(b)
+	local id = b.n .. "/" .. b.r
+	if not kinds[id] then
+		local code = 0
+		while not sameLook(b.n, code, b.r) do
+			code += 1
+		end
+		kinds[id] = b.n .. "/" .. code
+	end
+	return kinds[id]
+end
+
+-- the game's own tool puts blocks on whole cells in quarter turns; anything else can't be done by hand
+local function byHand(b)
+	local fact = Facts.blocks[b.n]
+	if not b.r or not fact then
+		return false
+	end
+	local sx, sy, sz = Grid.apply(Grid.Turns[b.r], fact.spot[1], fact.spot[2], fact.spot[3])
+	for _, v in { b.x - sx, b.y - sy - Config.Plot.FirstLayer, b.z - sz } do
+		if abs(v / CELL - round(v / CELL)) > 0.05 then
+			return false
+		end
+	end
+	return true
+end
+
+-- a live block as a row of a design
+local function rowOf(inst, plot)
+	local rel = plot.frame:ToObjectSpace(World.originOf(inst))
+	local o = World.offset or { 0, 0, 0 }
+	local code, off = Grid.turnOf(World.rows(rel))
+	return { n = World.typeOf(inst), x = rel.X - o[1], y = rel.Y - o[2], z = rel.Z - o[3], r = code and off < 0.02 and code or nil }
+end
+
+-- Order -----------------------------------------------------------------------------------------------------------------------------------
+local function connect(job)
+	for i, w in job.todo do
+		w.cells, w.low = Sculpt.cellsOf(w.b), math.huge
+		for _, c in w.cells do
+			local key = cellKey(c[1], c[2], c[3])
+			w.inside = w.inside or job.cells[key] ~= nil
+			job.cells[key] = job.cells[key] or w
+			w.low = min(w.low, c[2])
+		end
+		if i % 200 == 0 then
+			World.breathe()
+		end
+	end
+	for i, w in job.todo do
+		w.near = {}
+		local seen = { [w] = true }
+		for _, c in w.cells do
+			for _, s in STEPS do
+				local o = job.cells[cellKey(c[1] + s[1], c[2] + s[2], c[3] + s[3])]
+				if o and not seen[o] then
+					seen[o] = true
+					table.insert(w.near, o)
+				end
+			end
+		end
+		if i % 200 == 0 then
+			World.breathe()
+		end
+	end
+end
+
+-- on the ground, or against something that stands: only there the game's tool can put a block
+local function leans(job, w)
+	if w.low <= 0 then
+		return true
+	end
+	for _, o in w.near do
+		if o.inst then
+			return true
+		end
+	end
+	for _, c in w.cells do
+		for _, s in STEPS do
+			if job.other[cellKey(c[1] + s[1], c[2] + s[2], c[3] + s[3])] then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Layer by layer from below, so a spot is never closed in before its turn and a finger reaches it from above. In a layer the block in the
+-- hand stays as long as it is of use, and each spot lies next to the one before.
+local function order(job)
+	local steps, layers, opened, left = {}, {}, {}, 0
+	local function push(w)
+		if not opened[w] and not w.inst and not w.skip then
+			opened[w] = true
+			layers[w.low] = layers[w.low] or {}
+			table.insert(layers[w.low], w)
+		end
+	end
+	for _, w in job.todo do
+		w.loose = nil
+		if not w.inst and not w.skip then
+			left += 1
+			if leans(job, w) then
+				push(w)
+			end
+		end
+	end
+	local key, name, from = nil, nil, nil
+	while left > 0 do
+		local low = math.huge
+		for layer, list in layers do
+			if layer < low and #list > 0 then
+				low = layer
+			end
+		end
+		if low == math.huge then
+			-- a part that hangs on nothing: begins with its lowest block
+			local first = nil
+			for _, w in job.todo do
+				if not opened[w] and not w.inst and not w.skip and (not first or w.low < first.low) then
+					first = w
+				end
+			end
+			if not first then
+				break
+			end
+			first.loose = true
+			push(first)
+			continue
+		end
+		local list = layers[low]
+		local count, best, most = {}, nil, -1
+		for _, w in list do
+			count[w.key] = (count[w.key] or 0) + 1
+		end
+		for _, w in list do
+			local score = count[w.key] + (w.key == key and 1e6 or w.b.n == name and 1e4 or 0)
+			if score > most then
+				best, most = w, score
+			end
+		end
+		key, name = best.key, best.b.n
+		local step = { phase = "place", n = name, r = best.b.r, list = {} }
+		while #step.list < Guide.spots do
+			local at, far = nil, math.huge
+			for i, w in list do
+				if w.key == key then
+					local b = w.b
+					local d = from and abs(b.x - from.x) + abs(b.y - from.y) + abs(b.z - from.z) or i
+					if d < far then
+						at, far = i, d
+					end
+				end
+			end
+			if not at then
+				break
+			end
+			local w = table.remove(list, at)
+			table.insert(step.list, w)
+			from, left = w.b, left - 1
+			for _, o in w.near do
+				push(o)
+			end
+		end
+		table.insert(steps, step)
+		World.breathe()
+	end
+	return steps
+end
+
+-- Painting and settings -------------------------------------------------------------------------------------------------------------------
+local function mainPart(w)
+	if not w.part or not w.part.Parent then
+		w.part = World.partsOf(w.inst)[1]
+	end
+	return w.part
+end
+local function painted(w)
+	local part = mainPart(w)
+	local c, t = w.colour or w.b.c, w.b.t
+	return not part or (not c or apart(World.hex(part.Color), c) <= NEAR) and (not t or part.Material.Name == t)
+end
+-- closed in on all sides: nobody sees its colour, and no finger gets there
+local function covered(job, w)
+	for _, c in w.cells do
+		for _, s in STEPS do
+			local o = job.cells[cellKey(c[1] + s[1], c[2] + s[2], c[3] + s[3])]
+			if not o then
+				return false
+			elseif o ~= w then
+				local fact = Facts.blocks[o.b.n]
+				if fact.sides ~= "222222" or fact.clear > 0.05 then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+local function chunks(steps, list, size, make)
+	for i = 1, #list, size do
+		local step = make()
+		step.list = table.move(list, i, min(i + size - 1, #list), 1, {})
+		table.insert(steps, step)
+	end
+end
+
+local function paints(job)
+	local groups, byLook = {}, {}
+	for i, w in job.todo do
+		if w.inst and not w.plain and (w.b.c or w.b.t) and not covered(job, w) then
+			local id = tostring(w.b.c) .. tostring(w.b.t)
+			if not byLook[id] then
+				byLook[id] = { c = w.b.c, t = w.b.t, id = id, list = {} }
+				table.insert(groups, byLook[id])
+			end
+			table.insert(byLook[id].list, w)
+		end
+		if i % 100 == 0 then
+			World.breathe()
+		end
+	end
+	table.sort(groups, function(a, b)
+		return #a.list == #b.list and a.id < b.id or #a.list > #b.list
+	end)
+	-- shades that hardly differ become the one that most blocks have
+	local kept = {}
+	for _, g in groups do
+		local home = nil
+		for _, k in kept do
+			if k.t == g.t and k.c and g.c and apart(k.c, g.c) <= ALIKE then
+				home = k
+				break
+			end
+		end
+		if not home then
+			home = { c = g.c, t = g.t, list = {} }
+			table.insert(kept, home)
+		end
+		for _, w in g.list do
+			w.colour = home.c
+			if not painted(w) then
+				table.insert(home.list, w)
+			end
+		end
+		World.breathe()
+	end
+	local steps = {}
+	for _, k in kept do
+		table.sort(k.list, function(a, b)
+			return a.low == b.low and a.i < b.i or a.low < b.low
+		end)
+		chunks(steps, k.list, 2 * Guide.spots, function()
+			return { phase = "paint", c = k.c, t = k.t }
+		end)
+	end
+	return steps
+end
+
+local function equal(a, b)
+	return a == b or type(a) == "number" and type(b) == "number" and abs(a - b) < 1e-3
+end
+-- what still has to be typed in: { { key, value, seen = I can see it change }, ... }
+local function open(w)
+	local live, out = World.valuesOf(w.inst), {}
+	for key, want in w.b.s do
+		if key:find("@phone$") or want == "" then
+			continue
+		end
+		local have = live[key] and live[key].Value
+		if have == nil then
+			have = w.inst:GetAttribute(key)
+		end
+		local seen = have ~= nil
+		if not seen then
+			-- a fresh block has the usual value
+			local s = Facts.setting(w.b.n, key)
+			have = s and s.default
+		end
+		if not equal(have, want) then
+			table.insert(out, { key, want, seen = seen })
+		end
+	end
+	table.sort(out, function(a, b)
+		return a[1] < b[1]
+	end)
+	return out
+end
+local function told(list)
+	local out = {}
+	for _, s in list do
+		local v = s[2]
+		table.insert(out, string.format("%s = %s", (s[1]:gsub("^%.", "")), type(v) == "boolean" and (v and "on" or "off") or type(v) == "number" and string.format("%g", round(v * 1000) / 1000) or tostring(v)))
+	end
+	return table.concat(out, ", ")
+end
+local function settings(job)
+	local groups, byText = {}, {}
+	for i, w in job.todo do
+		if w.inst and w.b.s and not w.usual then
+			local list = open(w)
+			if #list > 0 then
+				local id = w.b.n .. told(list)
+				if not byText[id] then
+					byText[id] = { n = w.b.n, text = told(list), list = {}, blind = false }
+					table.insert(groups, byText[id])
+				end
+				for _, s in list do
+					byText[id].blind = byText[id].blind or not s.seen
+				end
+				table.insert(byText[id].list, w)
+			end
+		end
+		if i % 60 == 0 then
+			World.breathe()
+		end
+	end
+	local steps = {}
+	for _, g in groups do
+		chunks(steps, g.list, Guide.spots, function()
+			return { phase = "set", n = g.n, text = g.text, blind = g.blind }
+		end)
+	end
+	return steps
+end
+
+local SKIP = { place = "skip", paint = "plain", set = "usual" }
+local DONE = {
+	place = function(w)
+		return w.inst ~= nil or w.skip == true
+	end,
+	paint = function(w)
+		return w.plain == true or not w.inst or painted(w)
+	end,
+	set = function(w)
+		return w.usual == true or not w.inst or #open(w) == 0
+	end,
+}
+local function left(step)
+	local n = 0
+	for _, w in step.list do
+		n += DONE[step.phase](w) and 0 or 1
+	end
+	return n
+end
+
+-- to the next thing that isn't done, through all the phases
+local function advance(job)
+	while job.phase ~= "done" do
+		local step = job.steps[job.at]
+		if step then
+			if left(step) > 0 then
+				return
+			end
+			job.at += 1
+		elseif job.phase == "place" then
+			job.phase, job.at, job.steps = "paint", 1, Guide.painting and paints(job) or {}
+		elseif job.phase == "paint" then
+			job.phase, job.at, job.steps = "set", 1, Guide.setting and settings(job) or {}
+		else
+			job.phase = "done"
+		end
+		job.dirty = true
+	end
+end
+
+-- Watching the plot -----------------------------------------------------------------------------------------------------------------------
+local function match(job, inst, s)
+	if not (World.isBlock(inst) or World.shaped(inst)) then
+		return
+	end
+	local ok, row = pcall(rowOf, inst, job.plot)
+	if not ok then
+		return
+	end
+	for _, w in job.wanted[place(row)] or {} do
+		if not w.inst and sameLook(row.n, w.b.r, row.r) then
+			if s.bad then
+				s.bad.bad = nil
+			end
+			w.inst, s.w, s.bad = inst, w, nil
+			job.standing += 1
+			job.dirty = true
+			return
+		end
+	end
+	-- a block that just came may still miss its parts, so it is called wrong only after a moment
+	if s.tries < 3 or s.cells then
+		return
+	end
+	s.cells = {}
+	for _, c in row.r and Sculpt.cellsOf(row) or {} do
+		local key = cellKey(c[1], c[2], c[3])
+		local w = job.cells[key]
+		job.other[key] = true
+		table.insert(s.cells, key)
+		if w and not w.inst and not w.bad and not s.bad then
+			s.bad, w.bad = w, { n = row.n, turn = row.n == w.b.n and not sameLook(row.n, w.b.r, row.r) }
+			job.dirty = true
+		end
+	end
+end
+
+local function watch(job, first)
+	local home = job.my.home
+	if not (home and home.Parent) then
+		-- the folder can come with the first block
+		if os.clock() >= job.again then
+			job.again = os.clock() + 2
+			World.refresh()
+			job.my = World.mine()
+		end
+		home = job.my.home
+	end
+	if home and home ~= job.home then
+		-- a placed block counts at once, not at the next look around
+		job.home = home
+		for _, event in { home.ChildAdded, home.ChildRemoved } do
+			table.insert(job.links, event:Connect(function()
+				job.fresh = true
+			end))
+		end
+	end
+	local kids = home and home:GetChildren() or {}
+	if #kids == 0 and job.standing >= 5 then
+		job.dirty = job.dirty or not job.away
+		job.away = true
+		return
+	elseif job.away then
+		job.away, job.dirty = false, true
+	end
+	local gone = false
+	for inst, s in job.seen do
+		if inst.Parent ~= home then
+			job.seen[inst] = nil
+			if s.w then
+				s.w.inst, s.w.part = nil, nil
+				job.standing -= 1
+				gone = true
+			elseif s.bad then
+				s.bad.bad = nil
+			end
+			for _, key in s.cells or {} do
+				job.other[key] = nil
+			end
+			job.dirty = true
+		end
+	end
+	for i, inst in kids do
+		local s = job.seen[inst]
+		if not s then
+			s = { tries = first and 2 or 0 }
+			job.seen[inst] = s
+		end
+		if not s.w and s.tries < 8 then
+			s.tries += 1
+			match(job, inst, s)
+		end
+		if i % 60 == 0 then
+			World.breathe()
+		end
+	end
+	if gone and not first then
+		job.phase, job.at, job.steps = "place", 1, order(job)
+	end
+end
+
+-- The block in the hand -------------------------------------------------------------------------------------------------------------------
+local function inHand(job)
+	local camera = workspace.CurrentCamera
+	local box = camera and camera:FindFirstChild(N.Objects)
+	for _, c in box and box:GetChildren() or {} do
+		if c:IsA("Model") and Game.typeName(c.Name) then
+			local ok, row = pcall(rowOf, c, job.plot)
+			return ok and row or nil
+		end
+	end
+	return nil
+end
+
+-- What a button does is first a guess from a public script, then what I saw it do. I hear the taps on the buttons, I never press one.
+local function buttons(job)
+	local turn = job.plot.frame.Rotation
+	for key, a in N.Spin do
+		local code, off = Grid.turnOf(World.rows(turn:Inverse() * CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3])) * turn))
+		job.spin[key] = code and off < 0.02 and code or nil
+	end
+	local screens = me:FindFirstChildWhichIsA("PlayerGui")
+	for _, name in screens and N.TurnGuis or {} do
+		local gui = screens:FindFirstChild(name)
+		for _, box in gui and gui:GetDescendants() or {} do
+			if box.Name == N.TurnBox then
+				for _, key in KEYS do
+					local b = box:FindFirstChild(N.Turns[key][1])
+					if b and b:IsA("GuiButton") then
+						job.heard = true
+						table.insert(job.links, b.MouseButton1Down:Connect(function()
+							table.insert(job.taps, key)
+						end))
+					end
+				end
+			end
+		end
+	end
+end
+
+local function feel(job)
+	local have, before = inHand(job), job.hand
+	job.hand = have
+	job.sawHand = job.sawHand or have ~= nil
+	if have and before and have.n == before.n and have.r and before.r and have.r ~= before.r then
+		local spin = Grid.turnOf(Grid.mul(Grid.Turns[have.r], Grid.transpose(Grid.Turns[before.r])))
+		local m = Grid.Turns[spin]
+		local taps = job.taps
+		if #taps == 0 and not job.heard then
+			taps = { job.told } -- no buttons to listen to: it was the one I named
+		end
+		-- a single quarter turn: that is what this button does
+		if #taps == 1 and abs(m[1] + m[5] + m[9] - 1) < 0.01 then
+			job.spin[taps[1]] = spin
+		end
+		table.clear(job.taps)
+	elseif not have or not before or have.n ~= before.n or #job.taps > 6 then
+		table.clear(job.taps)
+	end
+end
+
+-- the fewest taps that turn the block in the hand the right way; nil = I don't know a way
+local function taps(job, n, from, want)
+	if sameLook(n, from, want) then
+		return {}
+	end
+	local came, line, i = { [from] = false }, { from }, 1
+	while line[i] do
+		for _, key in KEYS do
+			local spin = job.spin[key]
+			local to = spin and Grid.turnOf(Grid.mul(Grid.Turns[spin], Grid.Turns[line[i]]))
+			if to and came[to] == nil then
+				came[to] = { line[i], key }
+				if sameLook(n, to, want) then
+					local out = {}
+					while came[to] do
+						table.insert(out, 1, came[to][2])
+						to = came[to][1]
+					end
+					return out
+				end
+				table.insert(line, to)
+			end
+		end
+		i += 1
+	end
+	return nil
+end
+local function tapText(list)
+	local out, i = {}, 1
+	while i <= #list do
+		local n = 1
+		while list[i + n] == list[i] do
+			n += 1
+		end
+		table.insert(out, list[i] .. (n == 1 and " once" or n == 2 and " twice" or " " .. n .. " times"))
+		i += n
+	end
+	return "Press " .. table.concat(out, ", then ") .. "."
+end
+
+-- The card --------------------------------------------------------------------------------------------------------------------------------
+local function colourName(c)
+	local best, far = nil, math.huge
+	for name, hex in Paint.Names do
+		local d = apart(hex, c)
+		if d < far or d == far and name < best then
+			best, far = name, d
+		end
+	end
+	return best
+end
+
+-- what to do now: { title, what, how, part = how much is done, 0 to 1, colour }
+function Guide.card()
+	local job = Guide.job
+	if not job then
+		return nil
+	end
+	local part = job.total > 0 and job.standing / job.total or 1
+	local step = job.steps[job.at]
+	if job.phase == "done" then
+		return { title = "Finished", what = string.format("%d of %d blocks stand", job.standing, job.total), how = job.skipped > 0 and job.skipped .. " things were skipped. Press Guide me again to go through them." or "Everything is right. Have fun with it!", part = part }
+	elseif job.away then
+		return { title = "Waiting", what = "Your build isn't on your plot right now", how = "I go on as soon as it stands there again.", part = part }
+	elseif not step then
+		return { title = "One moment", what = "I look at your plot", how = "", part = part }
+	end
+	local n = left(step)
+	if step.phase == "place" then
+		local bad, loose = nil, nil
+		for _, w in step.list do
+			if not DONE.place(w) then
+				bad = bad or w.bad
+				loose = loose or w.loose
+			end
+		end
+		local card = {
+			title = string.format("Block %d of %d, step %d of %d", min(job.standing + 1, job.total), job.total, job.at, #job.steps), part = part,
+			what = string.format("%d x %s (%s)", n, shown(step.n), Facts.blocks[step.n].category),
+		}
+		local have = job.hand
+		job.told = nil
+		if bad then
+			card.how = bad.turn and "The red one is turned the wrong way. Take it away and put it there again." or bad.n == step.n and "The red one sits beside its spot. Take it away and put it on the marked one." or string.format("There is a %s where a %s belongs (red). Take it away first.", shown(bad.n), shown(step.n))
+		elseif not have then
+			card.how = job.sawHand and "Take it in the game's build menu, then put it on the green spots." or "Take it in the game's build menu, turn it like the yellow one and put it on the green spots."
+		elseif have.n ~= step.n then
+			card.how = string.format("You hold %s. Take %s in the build menu.", shown(have.n), shown(step.n))
+		else
+			local list = have.r and taps(job, step.n, have.r, step.r)
+			if not list then
+				card.how = "Turn it until it looks like the yellow one."
+			elseif #list > 0 then
+				job.told = list[1]
+				card.how = tapText(list)
+			elseif loose then
+				card.how = "Turned right, but nothing is next to its spot. Build a helper block to reach it and take that away later."
+			else
+				card.how = job.first and job.first.inside and "Turned right! The yellow spot reaches into another block. Press Skip if the game doesn't let you." or "Turned right! Put it on the green spots, the yellow one first."
+			end
+		end
+		return card
+	elseif step.phase == "paint" then
+		local c = step.c
+		return {
+			title = string.format("Painting, step %d of %d, %d left", job.at, #job.steps, n), part = part, colour = c,
+			what = (c and string.format("%s (%d, %d, %d)", colourName(c), c // 65536, c // 256 % 256, c % 256) or "any colour") .. (step.t and ", " .. step.t or ""),
+			how = "Pick that in the game's paint tool and tap the marked blocks.",
+		}
+	end
+	return {
+		title = string.format("Settings, step %d of %d, %d left", job.at, #job.steps, n), part = part, what = shown(step.n) .. ": " .. step.text,
+		how = "Open the settings of the marked block in the game and type that in." .. (step.blind and " Press Skip when it's done, I can't see it." or ""),
+	}
+end
+
+-- Marks on the plot ------------------------------------------------------------------------------------------------------------------------
+local folder = nil
+local function clear()
+	if folder then
+		folder:Destroy()
+		folder = nil
+	end
+end
+
+local function mark(anchor, b, colour, top, grow)
+	local fact, o = Facts.blocks[b.n], World.offset or { 0, 0, 0 }
+	local lo, hi = fact.lo, fact.hi
+	local a = Instance.new("BoxHandleAdornment")
+	a.Adornee = anchor
+	a.Size = Vector3.new(hi[1] - lo[1] + grow, hi[2] - lo[2] + grow, hi[3] - lo[3] + grow)
+	a.CFrame = CFrame.new(b.x + o[1], b.y + o[2], b.z + o[3], table.unpack(Grid.matrixOf(b))) * CFrame.new((lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2)
+	a.Color3, a.Transparency, a.AlwaysOnTop, a.ZIndex = World.color(colour), 0.55, top, top and 2 or 1
+	a.Parent = anchor.Parent
+end
+
+local function draw(job)
+	clear()
+	local step = job.steps[job.at]
+	if not step or job.away or job.phase == "done" then
+		return
+	end
+	local mine = Instance.new("Folder")
+	mine.Name = "PCB_Guide"
+	folder = mine
+	-- the marks hang on this one; it can't be seen, touched or hit by a finger
+	local anchor = Instance.new("Part")
+	anchor.Name, anchor.Anchored, anchor.CanCollide, anchor.CanTouch, anchor.CanQuery, anchor.Transparency = "anchor", true, false, false, false, 1
+	anchor.Size, anchor.CFrame = Vector3.new(0.1, 0.1, 0.1), job.plot.frame
+	anchor.Parent = mine
+	mine.Parent = workspace
+	local list, first = {}, nil
+	for _, w in step.list do
+		if not DONE[step.phase](w) then
+			table.insert(list, w)
+			w.ready = step.phase ~= "place" or leans(job, w)
+			first = first or w.ready and w
+		end
+	end
+	first = first or list[1]
+	job.first = first
+	local base = Ghost.frame(job.plot, 0, 0, 0, 0)
+	for _, w in list do
+		if step.phase ~= "place" then
+			mark(anchor, w.b, w == first and FIRST or SPOT, w == first, 0.14)
+			continue
+		end
+		if w.bad then
+			mark(anchor, w.b, WRONG, true, 0.2)
+		elseif w == first then
+			mark(anchor, w.b, FIRST, true, 0.1)
+		end
+		local pieces = Look.of(w.b)
+		for _, p in pieces do
+			p.c, p.t, p.a = w == first and FIRST or SPOT, "SmoothPlastic", 0
+		end
+		Look.draw(mine, pieces, base, { fade = w == first and 0.25 or w.ready and 0.4 or 0.75, stopped = function()
+			return folder ~= mine
+		end })
+		if folder ~= mine then
+			return
+		end
+	end
+end
+
+-- Start and stop --------------------------------------------------------------------------------------------------------------------------
+function Guide.stop()
+	local job = Guide.job
+	Guide.job = nil
+	clear()
+	for _, link in job and job.links or {} do
+		link:Disconnect()
+	end
+	if job and Guide.onChange then
+		Guide.onChange(nil)
+	end
+end
+
+-- bp = the build where it goes on the plot; draft = whose it is. Takes a moment, then goes on by itself until all is done or stopped
+function Guide.start(bp, plot, draft)
+	Guide.stop()
+	local job = {
+		plot = plot, draft = draft, my = World.mine(), todo = {}, wanted = {}, cells = {}, seen = {}, other = {}, odd = 0, standing = 0, total = 0, again = 0, skipped = 0,
+		phase = "place", steps = {}, at = 1, spin = {}, taps = {}, links = {}, dirty = true,
+	}
+	for i, b in bp.blocks do
+		if byHand(b) then
+			local w = { b = b, i = i, key = kindOf(b) }
+			local id = place(b)
+			job.wanted[id] = job.wanted[id] or {}
+			table.insert(job.wanted[id], w)
+			table.insert(job.todo, w)
+		else
+			job.odd += 1
+		end
+		if i % 100 == 0 then
+			World.breathe()
+		end
+	end
+	job.total = #job.todo
+	connect(job)
+	watch(job, true)
+	job.before = job.standing
+	job.steps = order(job)
+	job.count = #job.steps
+	Guide.job = job
+	buttons(job)
+	task.spawn(function()
+		local turn, was = 0, nil
+		while Guide.job == job do
+			local ok, why = pcall(function()
+				if job.fresh or turn % 4 == 0 then
+					job.fresh = false
+					watch(job)
+				end
+				feel(job)
+				advance(job)
+			end)
+			if Guide.job ~= job then
+				return
+			elseif not ok and why ~= job.trouble then
+				job.trouble = why
+				log("The guide stumbled: %s", tostring(why))
+			end
+			if job.dirty then
+				job.dirty = false
+				draw(job)
+			end
+			local step = job.steps[job.at]
+			if step ~= was then
+				if was and was.phase == "place" and left(was) == 0 then
+					log("%d x %s done, %d of %d blocks stand", #was.list, shown(was.n), job.standing, job.total)
+				end
+				was = step
+			end
+			if job.phase == "done" then
+				for _, w in job.todo do
+					job.skipped += (w.skip or w.plain or w.usual) and 1 or 0
+				end
+				clear()
+				if Guide.onChange then
+					Guide.onChange(job)
+				end
+				if Guide.onDone then
+					Guide.onDone(job)
+				end
+				return
+			end
+			if Guide.onChange then
+				Guide.onChange(job)
+			end
+			turn += 1
+			task.wait(0.12)
+		end
+	end)
+	return job
+end
+
+-- leaves out what is left of this step
+function Guide.next()
+	local job = Guide.job
+	local step = job and job.steps[job.at]
+	if not step then
+		return false
+	end
+	for _, w in step.list do
+		if not DONE[step.phase](w) then
+			w[SKIP[step.phase]] = true
+		end
+	end
+	job.dirty = true
+	return true
+end
+
+-- back to the last step where something was left out
+function Guide.back()
+	local job = Guide.job
+	for i = job and job.at - 1 or 0, 1, -1 do
+		local step, found = job.steps[i], false
+		for _, w in step.list do
+			if w[SKIP[step.phase]] then
+				w[SKIP[step.phase]] = nil
+				found = true
+			end
+		end
+		if found then
+			job.at, job.dirty = i, true
+			return true
+		end
+	end
+	return false
+end
+
+-- what I could see of the game's build tool, for the report
+function Guide.report()
+	local job = Guide.job
+	if not job then
+		return "not running"
+	end
+	local spins = {}
+	for _, key in KEYS do
+		table.insert(spins, key .. "=" .. tostring(job.spin[key]))
+	end
+	return string.format("%s, step %d of %d, %d of %d blocks stand, %d can't be done by hand, block in the hand %s, turn buttons %s, turns %s", job.phase, job.at, #job.steps, job.standing, job.total, job.odd, job.sawHand and "seen" or "not seen", job.heard and "found" or "not found", table.concat(spins, " "))
+end
+
+-- how many of what a build takes, most first: { { shown name, count, category }, ... }
+function Guide.needs(bp)
+	local count, out = {}, {}
+	for _, b in bp.blocks do
+		count[b.n] = (count[b.n] or 0) + 1
+	end
+	for n, c in count do
+		table.insert(out, { shown(n), c, Facts.blocks[n] and Facts.blocks[n].category or "Other" })
+	end
+	table.sort(out, function(a, b)
+		return a[2] == b[2] and a[1] < b[1] or a[2] > b[2]
+	end)
+	return out
+end
+
+return Guide
 end
 __modules["Preview"] = function()
 -- The 3D window: a build that can be turned with one finger and zoomed with two.
@@ -13082,7 +9214,7 @@ local Codec = import("Codec")
 local Config = import("Config")
 
 local HttpService = game:GetService("HttpService")
-local Library = { folder = Config.Folder .. "/builds", keep = 5 }
+local Library = { folder = Config.Folder .. "/builds" }
 local INDEX = Config.Folder .. "/builds.json"
 
 local shared = getgenv()
@@ -13135,9 +9267,9 @@ local function path(name)
 end
 
 -- gives back the name it was saved under, and a remark when it is only in memory
-function Library.save(bp, name, auto)
+function Library.save(bp, name)
 	name = safe(name or bp.name)
-	local entry = { name = name, blocks = #bp.blocks, when = os.time(), auto = auto or nil, kind = bp.meta and bp.meta.kind or nil }
+	local entry = { name = name, blocks = #bp.blocks, when = os.time(), kind = bp.meta and bp.meta.kind or nil }
 	local data = Codec.pack(bp)
 	data.name = name
 	readIndex()[name] = entry
@@ -13211,30 +9343,6 @@ function Library.remove(name)
 	writeIndex()
 end
 
--- before every build: what stands on the plot now. Only the last few are kept.
-function Library.auto(bp)
-	if #bp.blocks == 0 then
-		return nil
-	end
-	local wish = "auto " .. os.date("%m-%d %H-%M-%S")
-	local free, n = wish, 1
-	while readIndex()[free] do
-		n += 1
-		free = wish .. " " .. n
-	end
-	local name, why = Library.save(bp, free, true)
-	local autos = {}
-	for _, e in Library.list() do
-		if e.auto then
-			table.insert(autos, e)
-		end
-	end
-	for i = Library.keep + 1, #autos do
-		Library.remove(autos[i].name)
-	end
-	return name, why
-end
-
 -- a build as text that can be sent to a friend
 function Library.export(bp)
 	return encode(Codec.pack(bp))
@@ -13267,10 +9375,8 @@ return Library
 end
 __modules["Session"] = function()
 -- What is on the table right now: the design or copy being looked at, where it goes on the plot, its checks, and the talk about it.
--- Nothing is placed on the server before build() is called.
-local Auto = import("Auto")
+-- Nothing is ever sent to the game: guide() shows the player how to build it by hand.
 local Blueprint = import("Blueprint")
-local Builder = import("Builder")
 local Check = import("Check")
 local Config = import("Config")
 local Designs = import("Designs")
@@ -13278,7 +9384,7 @@ local Facts = import("Facts")
 local Fold = import("Fold")
 local Ghost = import("Ghost")
 local Grid = import("Grid")
-local Learn = import("Learn")
+local Guide = import("Guide")
 local Library = import("Library")
 local Look = import("Look")
 local Paint = import("Paint")
@@ -13288,12 +9394,11 @@ local Talk = import("Talk")
 local World = import("World")
 
 local Session = {
-	draft = nil, -- { bp, plan, source, notes, report, hidden, x, y, z, turn }
+	draft = nil, -- { bp, plan, source, notes, report, x, y, z, turn }
 	past = {}, future = {}, chat = {},
-	detail = 8, ghost = true, clean = false, parts = 2600,
+	detail = 8, ghost = true, parts = 2600,
 	parked = false, -- the 3D window shows the build as it stands on the plot instead of how it looks once spawned
 	busy = nil, -- what is being worked on
-	last = nil, -- the last finished build: { bp, result }
 	onChat = nil, onDraft = nil, onBusy = nil,
 }
 local round = Grid.round
@@ -13354,6 +9459,10 @@ function Session.placed(d)
 		bp = Blueprint.moved(bp, d.x * Grid.Cell, d.y * Grid.Cell, d.z * Grid.Cell)
 	end
 	return bp
+end
+
+local function whereOf(d)
+	return string.format("%g %g %g %g", d.x, d.y, d.z, d.turn)
 end
 
 -- cells that stick out of the plot: { left/right, front/back, up, down } in blocks
@@ -13439,13 +9548,6 @@ function Session.facts(d)
 			add("info", "not counted, nobody measured them: %s", table.concat(names, ", "))
 		end
 	end
-	if d.hidden and #d.hidden > 0 then
-		local n = 0
-		for _, h in d.hidden do
-			n += h.count
-		end
-		add("warn", "%s can't be seen by other players, fill them in or the game's usual ones stay", count(n, "key"))
-	end
 	return out
 end
 
@@ -13453,6 +9555,13 @@ local drawing = 0
 -- draws the draft in the 3D window and as a ghost on the plot
 function Session.refresh(moved)
 	local d = Session.draft
+	local job = Guide.job
+	if job and (job.draft ~= d or job.where ~= whereOf(d)) then
+		Guide.stop()
+		if d and job.phase ~= "done" then
+			say("The build changed, so I stopped the guide. Press Guide me to go on with the new one.")
+		end
+	end
 	if Session.onDraft then
 		Session.onDraft(d)
 	end
@@ -13487,7 +9596,7 @@ function Session.refresh(moved)
 			return
 		end
 		Preview.show(table.unpack(seen))
-		if drawing == mine and Session.ghost and at then
+		if drawing == mine and Session.ghost and at and not Guide.job then
 			local flat = shape(false)
 			if drawing == mine then
 				Ghost.show(flat, at)
@@ -13530,7 +9639,7 @@ function Session.edit(fn, what)
 	if not bp then
 		return nil, extra
 	end
-	local d = { bp = bp, plan = old.plan, source = old.source, x = old.x, y = old.y, z = old.z, turn = old.turn, notes = type(extra) == "table" and extra or {}, hidden = old.hidden, edited = true }
+	local d = { bp = bp, plan = old.plan, source = old.source, x = old.x, y = old.y, z = old.z, turn = old.turn, notes = type(extra) == "table" and extra or {}, edited = true }
 	if old.plan then
 		d.plan = table.clone(old.plan)
 		d.plan.edited = true
@@ -13669,7 +9778,7 @@ local function present(d, left)
 	if left and #left > 0 then
 		table.insert(lines, string.format("I don't know what to do with \"%s\", so I left it out.", table.concat(left, ", ")))
 	end
-	table.insert(lines, "Nothing is built yet. Turn the preview around, tell me what to change, or press Build it.")
+	table.insert(lines, "Nothing is built yet. Turn the preview around and tell me what to change. Press Guide me and I show you step by step how to build it.")
 	say(table.concat(lines, "\n"))
 end
 
@@ -13805,7 +9914,7 @@ function Session.ask(text)
 			return made
 		end)
 	elseif act == "build" then
-		return Session.build()
+		return Session.guide()
 	elseif act == "cancel" then
 		if Session.draft then
 			Session.clear()
@@ -13814,23 +9923,18 @@ function Session.ask(text)
 			say("There is nothing to cancel.")
 		end
 	elseif act == "undo" then
-		say(Session.undo() and "Back to the one before." or "There is nothing to undo here. The Undo build button takes back what was built on the plot.")
+		say(Session.undo() and "Back to the one before." or "There is nothing to undo here.")
 	elseif act == "redo" then
 		say(Session.redo() and "There it is again." or "There is nothing to redo.")
 	elseif act == "stop" then
-		if Builder.job then
-			Builder.stop()
-			say("Stopped.")
+		if Guide.job then
+			Session.stopGuide()
+			say("Stopped. Press Guide me to go on, I see what stands already.")
 		else
-			say("I'm not building anything right now.")
+			say("Nothing is running right now.")
 		end
 	elseif act == "pause" or act == "resume" then
-		if Builder.job then
-			Builder.pause(act == "pause")
-			say(act == "pause" and "Paused. Say continue to go on." or "Going on.")
-		else
-			say("I'm not building anything right now.")
-		end
+		say(Guide.job and "Take your time, the guide waits for you." or "Nothing is running right now.")
 	elseif act == "help" then
 		say(HELP, kinds())
 	elseif act == "hello" then
@@ -13881,7 +9985,7 @@ function Session.ask(text)
 	elseif act == "fix" then
 		return Session.fix()
 	elseif act == "clear" then
-		say("Clearing the plot is a button in the Edit tab, so it never happens by accident.")
+		say("I never take blocks away myself. The game has its own delete tool for that.")
 	elseif act == "save" then
 		local ok, answer = Session.save(order.name)
 		say(answer)
@@ -13894,48 +9998,6 @@ function Session.ask(text)
 		end
 	end
 	return nil
-end
-
--- Makes sure that building works. The first time in a version of the game that takes a few test blocks; again = test once more
-local function ready(bp, again)
-	if again or not Auto.known(bp) then
-		say("First I test with a few blocks at the edge of your plot how building works in this version of the game. They go away by themselves, then I go on.")
-	end
-	local ok, why = (again and Auto.again or Auto.ready)(bp)
-	if not ok then
-		say("%s%s", tostring(why), Auto.stopped and "" or "\nIf it stays like this, press Copy report and paste it where you got this script. Then it can be fixed.")
-	elseif Auto.left > 0 then
-		say("%s still at the edge of your plot, because this game didn't let me delete them.", count(Auto.left, "test block is", "test blocks are"))
-		Auto.left = 0
-	end
-	return ok
-end
-
--- takes every block of mine away; Undo last build puts them back
-function Session.clearPlot()
-	return work("clearing your plot", function()
-		Learn.open()
-		World.refresh()
-		local my = World.mine()
-		if #my.blocks == 0 then
-			say("Your plot is empty already.")
-			return nil
-		end
-		if not Learn.has("delete") and not Learn.wipe() and not ready() then
-			return nil
-		end
-		local copy = World.read(my)
-		if Session.autosave ~= false then
-			Library.auto(copy)
-		end
-		local result, why = Builder.remove(my.blocks, copy.blocks)
-		if not result then
-			say("%s.", tostring(why))
-			return nil
-		end
-		say("Cleared: %s removed%s.", count(result.deleted, "block"), result.undeleted and result.undeleted > 0 and ", " .. result.undeleted .. " would not go" or "")
-		return result
-	end)
 end
 
 -- Working on the draft ----------------------------------------------------------------------------------------------------------------------
@@ -14043,61 +10105,93 @@ function Session.save(name)
 	return true, "Saved as " .. got .. "." .. (why and " Careful: " .. why .. "." or "")
 end
 
--- keys nobody else can see: the value is put into every block of that type that has none
-function Session.fill(n, key, value)
-	local d = Session.draft
-	if not d or not d.hidden then
-		return false, "there is nothing to fill in"
-	end
-	value = tostring(value):gsub("%s", "")
-	if #value == 1 then
-		value = value:upper()
-	end
-	local known = value ~= "" and (pcall(function()
-		return (Enum :: any).KeyCode[value]
-	end) or value:find("^MouseButton[123]$") ~= nil)
-	if not known then
-		return false, "there is no key called \"" .. value .. "\". Letters work, or names like Space, LeftShift, MouseButton1"
-	end
-	local filled = 0
-	for i = #d.hidden, 1, -1 do
-		local h = d.hidden[i]
-		if (n == nil or h.n == n) and (key == nil or h.key == key) then
-			for _, b in d.bp.blocks do
-				if b.n == h.n and (not b.s or b.s[h.key] == nil or b.s[h.key] == "") then
-					b.s = b.s or {}
-					b.s[h.key] = value
-					filled += 1
+-- Keys ------------------------------------------------------------------------------------------------------------------------------------
+-- every key in the build: { { n, key, value, count }, ... }. A block without a value of its own has the game's usual one
+function Session.keys(d)
+	d = d or Session.draft
+	local list, at = {}, {}
+	for _, b in d and d.bp.blocks or {} do
+		for _, s in Facts.settings(b.n) do
+			if s.kind == "key" then
+				local v = b.s and b.s[s.name]
+				v = tostring(v == nil and s.default or v)
+				local id = b.n .. "\0" .. s.name .. "\0" .. v
+				if not at[id] then
+					at[id] = { n = b.n, key = s.name, value = v, count = 0 }
+					table.insert(list, at[id])
 				end
+				at[id].count += 1
 			end
-			table.remove(d.hidden, i)
 		end
 	end
-	if Session.onDraft then
-		Session.onDraft(d)
-	end
-	return true, count(filled, "block") .. " got the key " .. value
+	table.sort(list, function(a, b)
+		return a.n .. a.key .. a.value < b.n .. b.key .. b.value
+	end)
+	return list
 end
 
--- the usual keys of the game for everything that is still open
-function Session.usual()
-	local d = Session.draft
-	local open, filled = d and d.hidden or {}, 0
-	for i = #open, 1, -1 do
-		local h = open[i]
+-- The game hides the keys of other players. A fresh block has the usual ones, so those go in, and nobody has to type them
+local function usual(bp, hidden)
+	local n = 0
+	for _, h in hidden do
 		if type(h.default) == "string" and h.default ~= "" then
-			local ok = Session.fill(h.n, h.key, h.default)
-			filled += ok and 1 or 0
+			for _, b in bp.blocks do
+				if b.n == h.n and (not b.s or b.s[h.key] == nil or b.s[h.key] == "") then
+					b.s = b.s or {}
+					b.s[h.key] = h.default
+					n += 1
+				end
+			end
 		end
 	end
-	return filled
+	return n
+end
+
+-- what somebody types for a key -> the name the game knows it by
+local DIGITS = { [0] = "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine" }
+local function keyName(text)
+	text = tostring(text):gsub("[%s_]", ""):lower()
+	if text:find("^%d$") then
+		return DIGITS[tonumber(text)]
+	elseif text:find("^mousebutton[123]$") then
+		return "MouseButton" .. text:sub(-1)
+	end
+	for _, item in Enum.KeyCode:GetEnumItems() do
+		if item.Name:lower() == text and text ~= "unknown" then
+			return item.Name
+		end
+	end
+	return nil
+end
+
+-- another key for all blocks of a type that have the same one there now; k is a row of keys()
+function Session.setKey(k, text)
+	local d = Session.draft
+	if not d or not k then
+		return false, "Pick a key first."
+	end
+	local value = keyName(text)
+	if not value then
+		return false, "There is no key called \"" .. tostring(text) .. "\". Letters work, or names like Space, LeftShift, MouseButton1."
+	end
+	local n, s = 0, Facts.setting(k.n, k.key)
+	Session.edit(function(bp)
+		for _, b in bp.blocks do
+			if b.n == k.n then
+				local v = b.s and b.s[k.key]
+				if tostring(v == nil and s.default or v) == k.value then
+					b.s = b.s or {}
+					b.s[k.key] = value
+					n += 1
+				end
+			end
+		end
+		return bp
+	end)
+	return true, count(n, "block") .. " got the key " .. value .. "."
 end
 
 function Session.fix()
-	-- something built and damaged: put back what is missing. Otherwise mend the draft.
-	if Session.last and not Session.draft then
-		return Session.repair()
-	end
 	if not Session.draft then
 		say("There is nothing to fix yet.")
 		return false
@@ -14126,7 +10220,8 @@ function Session.steal(entry, tell)
 			end
 			return nil
 		end
-		local d = Session.take(bp, entry.mine and "my build" or "copy of " .. entry.owner .. "'s build", { hidden = report.hidden, read = report })
+		local keys = usual(bp, report.hidden)
+		local d = Session.take(bp, entry.mine and "my build" or "copy of " .. entry.owner .. "'s build", { read = report })
 		local lines = { string.format("Copied %s: %s.", entry.mine and "your build" or entry.owner .. "'s build", count(#bp.blocks, "block")) }
 		if report.unloaded > 0 then
 			table.insert(lines, string.format("%s not loaded on this phone, so they are missing or have no colour. Go closer and copy it again to get them.", count(report.unloaded, "block is", "blocks are")))
@@ -14135,9 +10230,9 @@ function Session.steal(entry, tell)
 			table.insert(lines, string.format("%s I don't recognise, so I left them out. Copy report tells what they look like.", count(report.unknown, "block")))
 		end
 		if report.bare > 0 then
-			table.insert(lines, string.format("The game hides the settings of other players' blocks, so %s the usual ones. You can pick your own keys below.", count(report.bare, "block gets", "blocks get")))
-		elseif #report.hidden > 0 then
-			table.insert(lines, "Some keys can't be seen by other players. Fill them in below, or press Usual keys.")
+			table.insert(lines, string.format("The game hides the settings of other players' blocks, so I gave %s the usual keys and settings. A fresh block has those already, so you don't have to type them.", count(report.bare, "block")))
+		elseif keys > 0 then
+			table.insert(lines, string.format("%s can't be seen by other players, so I took the game's usual ones.", count(keys, "key")))
 		end
 		if report.offgrid > 0 then
 			table.insert(lines, string.format("%s off the normal grid, I copy them exactly as they are.", count(report.offgrid, "block sits", "blocks sit")))
@@ -14148,155 +10243,67 @@ function Session.steal(entry, tell)
 		if report.odd > 0 then
 			table.insert(lines, string.format("%s I can't read.", count(report.odd, "setting")))
 		end
+		table.insert(lines, "Press Guide me and I show you step by step how to build it.")
 		say(table.concat(lines, "\n"))
 		return d
 	end)
 end
 
--- Building ---------------------------------------------------------------------------------------------------------------------------------------
-local MISSING = { paint = { "colour is", "colours are" }, material = { "material is", "materials are" }, set = { "setting is", "settings are" } }
-local function sum(result)
-	local lines, explained = {}, {}
-	if result.stopped then
-		table.insert(lines, (tostring(result.why):gsub("%.$", "")) .. ".")
-	end
-	table.insert(lines, string.format("%s placed, %d were there already.", count(result.placed, "block"), result.already))
-	if result.retried > 0 then
-		table.insert(lines, count(result.retried, "try", "tries") .. " had to be repeated.")
-	end
-	if #result.failed > 0 then
-		local by, order = {}, {}
-		for _, f in result.failed do
-			if not by[f.n] then
-				table.insert(order, f.n)
-			end
-			by[f.n] = (by[f.n] or 0) + 1
-		end
-		local list = {}
-		for i = 1, math.min(4, #order) do
-			table.insert(list, by[order[i]] .. " x " .. (Facts.blocks[order[i]] and Facts.blocks[order[i]].shown or order[i]))
-		end
-		table.insert(lines, string.format("%d did not work: %s%s.", #result.failed, table.concat(list, ", "), #order > 4 and " and more" or ""))
-		local whys = {}
-		for _, f in result.failed do
-			whys[f.why] = (whys[f.why] or 0) + 1
-			explained[f.n] = explained[f.n] or f.why ~= Builder.REFUSED
-		end
-		for why, n in whys do
-			table.insert(lines, string.format("%s: %s.", n == #result.failed and "The reason" or n .. " of them", why))
-		end
-	end
-	for _, r in result.refused do
-		if explained[r.n] and not r.used then
-			continue
-		end
-		table.insert(lines, string.format("The game refused %s%s.", Facts.blocks[r.n] and Facts.blocks[r.n].shown or r.n, r.used and ", I used " .. Facts.blocks[r.used].shown .. " instead" or ""))
-	end
-	if result.unpainted > 0 then
-		table.insert(lines, string.format("%s the wrong colour or material%s.", count(result.unpainted, "part kept", "parts kept"), result.unpaintedWhy and " (" .. tostring(result.unpaintedWhy) .. ")" or ""))
-	end
-	if #result.unset > 0 then
-		table.insert(lines, count(#result.unset, "setting") .. " could not be set.")
-	end
-	for action, n in result.notLearned do
-		if n > 0 then
-			table.insert(lines, string.format("%s missing: %s.", count(n, MISSING[action][1], MISSING[action][2]), Learn.why(action)))
-		end
-	end
-	if result.blocked > 0 then
-		table.insert(lines, count(result.blocked, "old block is", "old blocks are") .. " still in the way.")
-	end
-	return table.concat(lines, "\n")
-end
-Session.sum = sum
-
-local function perform(bp, replace)
-	local result = Builder.build(bp, {
-		replace = replace,
-		before = function(my)
-			if my.count > 0 and Session.autosave ~= false then
-				local copy = World.read(my)
-				local name = Library.auto(copy)
-				if name and Builder.onLog then
-					Builder.onLog("Saved what stood on the plot as " .. name)
-				end
-			end
-		end,
-	})
-	return result
-end
-
-function Session.build()
+-- Building by hand -------------------------------------------------------------------------------------------------------------------------
+function Session.guide()
 	local d = Session.draft
 	if not d then
-		say("There is nothing on the table yet. Tell me what to build first.")
+		say("There is nothing on the table yet. Tell me what to build, or copy a build in the Steal tab.")
 		return nil
 	end
-	return work("building", function()
-		local bp = Session.placed(d)
-		if not ready(bp) then
+	return work("looking at your plot", function()
+		World.refresh()
+		local plot = World.mine().plot
+		if not plot then
+			say("I don't see your plot, so I can't show you where the blocks go. Stand on it and press This is my plot in the Guide tab.")
 			return nil
 		end
-		-- the game takes about 12 blocks a second, and colours and materials after that
-		local minutes = #bp.blocks * 0.16 / 60
-		say("Building %s now: %s, %s. You can pause or stop at any time.", d.bp.name, count(#bp.blocks, "block"), minutes < 1 and "less than a minute" or string.format("about %s", count(math.ceil(minutes), "minute")))
 		Ghost.hide()
-		local result = perform(bp, Session.clean and "all" or "blocking")
-		if result.silent and result.placed == 0 and ready(bp, true) then
-			-- what had worked before did not any more
-			result = perform(bp, Session.clean and "all" or "blocking")
+		local job = Guide.start(Session.placed(d), plot, d)
+		job.where = whereOf(d)
+		local lines = { string.format("Let's build %s together: %s in %s.", d.bp.name, count(job.total, "block"), count(job.count, "step")) }
+		if job.before > 0 then
+			table.insert(lines, string.format("%d of them stand already.", job.before))
 		end
-		Session.last = { bp = bp, result = result, draft = d }
-		say(sum(result))
-		if #result.failed > 0 and Session.ghost and Session.draft == d then
-			Session.refresh()
+		table.insert(lines, "The card on top of the screen shows every step. Take the block it names with the game's own build tool and put it on the marked spots, the yellow one first. I go on by myself when it's right, and after that we paint it.")
+		if job.odd > 0 then
+			table.insert(lines, string.format("I left out %s, because the game's own tool can't turn or place blocks like that.", count(job.odd, "block")))
 		end
-		return result
+		if job.total > 400 then
+			table.insert(lines, "That is a lot to place by hand. You can stop whenever you want and press Guide me again later, I go on with what stands already.")
+		end
+		say(table.concat(lines, "\n"))
+		return job
 	end)
 end
 
--- compares the last build with what stands there now and puts back what is missing or wrong
-function Session.repair()
-	local last = Session.last
-	if not last then
-		say("I haven't built anything yet, so there is nothing to repair.")
-		return nil
+function Session.stopGuide()
+	if Guide.job then
+		Guide.stop()
+		Session.refresh()
 	end
-	return work("repairing", function()
-		if not ready(last.bp) then
-			return nil
-		end
-		local result = perform(last.bp, "blocking")
-		say(result.placed == 0 and #result.failed == 0 and not result.stopped and "Nothing is missing." or "Repaired.\n" .. sum(result))
-		return result
-	end)
 end
 
-function Session.undoBuild()
-	return work("taking the last build back", function()
-		local result, why = Builder.undo()
-		if not result then
-			say("That doesn't work: %s.", tostring(why))
-			return nil
-		end
-		say("Took it back: %s removed%s.", count(result.deleted, "block"), result.placed and result.placed > 0 and ", " .. count(result.placed, "old block") .. " put back" or "")
-		return result
-	end)
+Guide.onDone = function(job)
+	say("Finished: %d of %d blocks stand.%s", job.standing, job.total, job.skipped > 0 and " " .. count(job.skipped, "thing was", "things were") .. " skipped, press Guide me again to go through them." or "")
 end
 
 return Session
 end
 __modules["UI"] = function()
 -- The menu: the library's window and boxes, with big buttons of my own inside, because its built-in ones are small on a phone.
-local Auto = import("Auto")
 local Blueprint = import("Blueprint")
-local Builder = import("Builder")
 local Config = import("Config")
 local Designs = import("Designs")
 local Facts = import("Facts")
 local Game = import("Game")
 local Ghost = import("Ghost")
-local Learn = import("Learn")
+local Guide = import("Guide")
 local Paint = import("Paint")
 local Preview = import("Preview")
 local Saves = import("Library")
@@ -14471,8 +10478,8 @@ local function follow()
 	end
 end
 
--- Progress and log, in the chat tab and as a small panel that stays when the menu is closed -------------------------------------------------
-local views = {}
+-- What runs, the log, and the card of the guide, which stays on the screen when the menu is closed ------------------------------------------
+local views, card = {}, nil
 local function bar(parent, size, position)
 	local back = themed(make("Frame", { BorderSizePixel = 0, Size = size, Position = position }, parent), { BackgroundColor3 = "BackgroundColor" })
 	round(back, 5)
@@ -14487,41 +10494,32 @@ local function textLine(parent, props)
 	}, parent), { TextColor3 = "FontColor", FontFace = "Font" })
 end
 
-local function jobText(job)
-	local percent = job.total > 0 and math.floor(job.done / job.total * 100 + 0.5) or 0
-	return string.format("%s%s: %d of %d (%d%%)", job.paused and "Paused, " or "", job.phase, job.done, job.total, percent), job.total > 0 and math.clamp(job.done / job.total, 0, 1) or 0
-end
 local lastDraw = 0
 local function drawJob(force)
-	if not force and os.clock() - lastDraw < 0.15 then
+	if not force and os.clock() - lastDraw < 0.1 then
 		return
 	end
 	lastDraw = os.clock()
-	local job = Builder.job
+	local now = Guide.card()
 	for _, view in views do
-		if job then
-			local text, part = jobText(job)
-			view.text.Text = text
-			view.fill.Size = UDim2.fromScale(part, 1)
-			view.pause.Text = job.paused and "Go on" or "Pause"
-		elseif not view.panel then
-			view.text.Text = Session.busy and "Working: " .. Session.busy or "Nothing running"
-			view.fill.Size = UDim2.fromScale(0, 1)
-		end
-		if view.panel then
-			view.panel.Visible = job ~= nil and not job.finished
-		end
+		view.text.Text = now and now.title or Session.busy and "Working: " .. Session.busy or "Nothing running"
+		view.fill.Size = UDim2.fromScale(now and now.part or 0, 1)
 	end
-end
-local function pause()
-	if Builder.job then
-		Builder.pause(not Builder.job.paused)
-		drawJob(true)
+	if not card then
+		return
 	end
-end
-local function stop()
-	if Builder.job then
-		Builder.stop()
+	card.frame.Visible = now ~= nil
+	if now then
+		local c = now.colour
+		card.title.Text, card.what.Text, card.how.Text = now.title, now.what, now.how
+		card.fill.Size = UDim2.fromScale(now.part, 1)
+		card.swatch.Visible = c ~= nil
+		if c then
+			card.swatch.BackgroundColor3 = World.color(c)
+		end
+		card.what.Position = UDim2.fromOffset(c and 46 or 12, 26)
+		card.what.Size = UDim2.new(1, c and -140 or -106, 0, 36)
+		card.stop.Text = Guide.job.phase == "done" and "Close" or "Stop"
 	end
 end
 
@@ -14552,25 +10550,37 @@ local function progressBox(box)
 	local text = textLine(area, { at = UDim2.new(1, 0, 0, 20), text = "Nothing running" })
 	local fill = bar(area, UDim2.new(1, 0, 0, 10), UDim2.fromOffset(0, 24))
 	slot(box, area, 38)
-	local buttons = row(box, { { "Pause", pause }, { "Stop", stop } })
-	table.insert(views, { text = text, fill = fill, pause = buttons[1] })
+	table.insert(views, { text = text, fill = fill })
 end
 
-local function panel()
-	local p = themed(make("Frame", { Name = "PCB_Panel", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 58), Size = UDim2.fromOffset(330, 74), Visible = false, Active = true }, Library.ScreenGui), { BackgroundColor3 = "BackgroundColor" })
+local function guideCard()
+	local p = themed(make("Frame", { Name = "PCB_Card", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52), Size = UDim2.fromOffset(390, 130), Visible = false, Active = true }, Library.ScreenGui), { BackgroundColor3 = "BackgroundColor" })
 	round(p, 8)
 	themed(make("UIStroke", {}, p), { Color = "OutlineColor" })
-	local text = textLine(p, { at = UDim2.new(1, -150, 0, 34), position = UDim2.fromOffset(12, 6), size = 14 })
-	text.TextWrapped = true
-	local fill = bar(p, UDim2.new(1, -24, 0, 8), UDim2.new(0, 12, 1, -16))
-	local function small(name, fn, x)
+	local function text(y, height, size)
+		local l = textLine(p, { at = UDim2.new(1, -106, 0, height), position = UDim2.fromOffset(12, y), size = size })
+		-- long texts get smaller instead of being cut
+		l.TextWrapped, l.TextScaled, l.TextTruncate = true, true, Enum.TextTruncate.None
+		make("UITextSizeConstraint", { MaxTextSize = size, MinTextSize = 8 }, l)
+		return l
+	end
+	card = { frame = p, title = text(7, 17, 13), what = text(26, 36, 18), how = text(64, 46, 14) }
+	card.swatch = round(make("Frame", { BorderSizePixel = 0, Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(12, 30), Visible = false }, p), 5)
+	card.fill = bar(p, UDim2.new(1, -106, 0, 6), UDim2.new(0, 12, 1, -13))
+	local function small(name, y, fn)
 		local b = button(p, name, fn)
-		b.Size = UDim2.fromOffset(62, 40)
-		b.Position = UDim2.new(1, x, 0, 8)
+		b.Size, b.Position = UDim2.fromOffset(78, 36), UDim2.new(1, -86, 0, y)
 		return b
 	end
-	local b = small("Pause", pause, -138)
-	small("Stop", stop, -70)
+	small("Skip", 7, function()
+		Guide.next()
+	end)
+	small("Go back", 47, function()
+		if not Guide.back() then
+			UI.notify("Guide", "Nothing was skipped before this step.")
+		end
+	end)
+	card.stop = small("Stop", 87, Session.stopGuide)
 	-- one finger drags it away from what it covers
 	local from, start
 	p.InputBegan:Connect(function(input)
@@ -14588,7 +10598,6 @@ local function panel()
 			from = nil
 		end
 	end))
-	table.insert(views, { text = text, fill = fill, pause = b, panel = p })
 end
 
 -- Facts of the draft, shown in every tab that has the 3D window
@@ -14609,8 +10618,15 @@ local function drawFacts()
 	end
 end
 
+-- the menu goes away so the plot can be seen, the card stays
+local function guide()
+	if Session.guide() then
+		drawJob(true)
+		Library:Toggle(false)
+	end
+end
 local function buildRow(box)
-	row(box, { { "Build it", Session.build, "main" }, { "Cancel", function()
+	row(box, { { "Guide me", guide, "main" }, { "Cancel", function()
 		Session.clear()
 	end } }, 50)
 end
@@ -14643,7 +10659,8 @@ local function tab(name, icon, fill)
 	table.insert(UI.tabs, { name = name, icon = icon, fill = fill })
 end
 
-local stealList, stealLabel, keyDrop, keyInput
+local stealList, keyLabel, keyDrop, keyInput
+local keys = {} -- of the build on the table, in the order of the list
 local function refreshBuilds()
 	if Session.busy then
 		return
@@ -14664,17 +10681,11 @@ UI.refreshBuilds = refreshBuilds
 -- everything that helps to fix what doesn't work, without the names of players
 local function copyReport()
 	local text = Game.anonymous(table.concat({
-		Learn.report(), "tests:\n" .. table.concat(Auto.log, "\n"), "the game:\n" .. Game.report(), "log:\n" .. table.concat(UI.log, "\n"),
+		"guide: " .. Guide.report(), "the game:\n" .. Game.report(), "log:\n" .. table.concat(UI.log, "\n"),
 	}, "\n\n"))
 	if setclipboard then
 		setclipboard(text)
 		UI.notify("Report", "It is in your clipboard now. Paste it where you got this script.", 8)
-		-- When nothing works, the lines of the game's own code say most. Showing them can take a while, so the short report goes first
-		local lines = not Learn.has("place") and #Auto.log > 0 and Game.lines()
-		if lines then
-			setclipboard(text .. "\n\n" .. lines)
-			UI.notify("Report", "I added how the game itself places blocks. The longer report is in your clipboard now, paste that one.", 8)
-		end
 	elseif Saves.files() then
 		if not isfolder(Config.Folder) then
 			makefolder(Config.Folder)
@@ -14687,12 +10698,12 @@ local function copyReport()
 end
 
 local function drawKeys()
-	local d = Session.draft
+	keys = Session.keys()
 	local names = {}
-	for _, h in d and d.hidden or {} do
-		table.insert(names, string.format("%s: %s (%d x)", Facts.blocks[h.n] and Facts.blocks[h.n].shown or h.n, h.key, h.count))
+	for i, k in keys do
+		names[i] = string.format("%s, %s: %s (%d x)", Facts.blocks[k.n].shown, k.key, k.value ~= "" and k.value or "none", k.count)
 	end
-	stealLabel.set(#names > 0 and string.format("%s can't be seen by other players. Pick one and type the key, or take the game's usual ones.", count(#names, "key")) or d and d.hidden and "All keys are known." or "Keys other players can't see show up here after you copy a build.")
+	keyLabel.set(#names > 0 and "I picked all keys, you don't have to do anything here. Only if you want another one: pick it, type the new key, press Change this key." or "The keys of a build show up here.")
 	keyDrop:SetValues(names)
 	keyDrop:SetValue(names[1])
 end
@@ -14726,25 +10737,14 @@ tab("Steal", "copy", function(t)
 	preview(right)
 	buildRow(right)
 	table.insert(factLabels, label(right))
-	stealLabel = label(right)
-	keyDrop = right:AddDropdown("pcb_key", { Text = "Missing key", Values = {}, Default = nil, AllowNull = true })
-	keyInput = right:AddInput("pcb_keyname", { Text = "Which key", Default = "", Placeholder = "for example W or LeftShift", ClearTextOnFocus = false })
-	row(right, { { "Set this key", function()
-		local d = Session.draft
-		local at = nil
-		for i, name in keyDrop.Values or {} do
-			at = name == keyDrop.Value and i or at
-		end
-		local h = d and d.hidden and at and d.hidden[at]
-		if not h then
-			UI.notify("Keys", "Pick a missing key first.")
-			return
-		end
-		local ok, text = Session.fill(h.n, h.key, keyInput.Value)
-		UI.notify(ok and "Key set" or "That doesn't work", text)
-	end }, { "Usual keys", function()
-		local n = Session.usual()
-		UI.notify("Usual keys", n > 0 and count(n, "setting") .. " filled with the game's usual keys" or "There is nothing left that has a usual key.")
+	local box = t:AddRightGroupbox("Keys", "keyboard")
+	keyLabel = label(box)
+	keyDrop = box:AddDropdown("pcb_key", { Text = "Key", Values = {}, Default = nil, AllowNull = true })
+	keyInput = box:AddInput("pcb_keyname", { Text = "New key", Default = "", Placeholder = "for example W or LeftShift", ClearTextOnFocus = false })
+	row(box, { { "Change this key", function()
+		local at = table.find(keyDrop.Values or {}, keyDrop.Value)
+		local ok, text = Session.setKey(at and keys[at], keyInput.Value)
+		UI.notify(ok and "Key changed" or "That doesn't work", text)
 	end } })
 end)
 
@@ -14986,8 +10986,8 @@ tab("Edit", "wrench", function(t)
 			return
 		end
 		Session.steal(my)
-	end }, { "Repair last build", Session.repair } })
-	row(plot, { { "Undo last build", Session.undoBuild, "danger" }, { "Clear my plot", Session.clearPlot, "danger" } })
+	end } })
+	label(plot, "Takes what stands on your plot into this menu, so you can change it, save it or share it.")
 end)
 
 local saveList, saveName, codeBox
@@ -15058,41 +11058,36 @@ tab("Library", "library", function(t)
 	end } })
 end)
 
-local TITLES = { place = "Placing blocks", paint = "Painting", material = "Materials", set = "Settings and keys", delete = "Deleting" }
-local learnLabels, learnTop = {}, nil
-local function drawLearn()
-	local works = 0
-	for _, action in Learn.ACTIONS do
-		local ok = Learn.has(action)
-		works += ok and 1 or 0
-		learnLabels[action].set(TITLES[action] .. ": " .. (ok and "works" or tostring(Learn.why(action))))
+-- how many of which block the build takes
+local needLabel
+local function drawNeeds()
+	local d, lines, more = Session.draft, {}, 0
+	for i, need in d and Guide.needs(d.bp) or {} do
+		if i <= 14 then
+			table.insert(lines, string.format("%d x %s (%s)", need[2], need[1], need[3]))
+		else
+			more += need[2]
+		end
 	end
-	learnTop.set(works == #Learn.ACTIONS and "Everything works in this version of the game." or works > 0 and "This is what works in this version of the game:" or "You don't have to do anything here. At your first build I test by myself how building works, with a few blocks at the edge of your plot. They go away again.")
+	if more > 0 then
+		table.insert(lines, "and " .. count(more, "other block"))
+	end
+	needLabel.set(#lines > 0 and table.concat(lines, "\n") or "Nothing on the table yet. Type what you want in the AI Builder tab, or copy a build in the Steal tab.")
 end
-UI.drawLearn = drawLearn
-tab("Learn", "graduation-cap", function(t)
-	local left, right = t:AddLeftGroupbox("How building works", "graduation-cap"), t:AddRightGroupbox("Help", "circle-help")
-	learnTop = label(left)
-	for _, action in Learn.ACTIONS do
-		learnLabels[action] = label(left)
-	end
-	row(left, { { "Test it now", function()
-		Session.work("testing how building works", function()
-			local ok, why = Auto.again()
-			drawLearn()
-			UI.notify(ok and "Tested" or "That didn't work", ok and "Building works. The Learn tab shows the details." or tostring(why), 10)
-		end)
-	end, "main" }, { "This is my plot", function()
+tab("Guide", "footprints", function(t)
+	local left, right = t:AddLeftGroupbox("Build it with help", "footprints"), t:AddRightGroupbox("What it takes", "list")
+	label(left, "You place the blocks with the game's own build tool. I show each spot on your plot, which block to take, how to turn it, and later its colour and settings. I see what you placed and go on by myself. You can stop any time: Guide me goes on where you left.")
+	row(left, { { "Guide me", guide, "main" }, { "Stop", Session.stopGuide } }, 50)
+	progressBox(left)
+	row(left, { { "This is my plot", function()
 		local ok, text = World.claim()
 		UI.notify(ok and "Your plot" or "That didn't work", text)
 	end } })
-	label(right, "A game update can change how building works. What I found out is saved for this version of the game only, after an update I test it again by myself.")
-	label(right, "If something doesn't work, press Copy report and paste it where you got this script. It has no names of players in it.")
-	row(right, { { "Copy report", copyReport }, { "Forget all", function()
-		Learn.forget()
-		drawLearn()
-		UI.notify("Learn", "Forgotten. I test it again at your next build.")
-	end, "danger" } })
+	needLabel = label(right)
+	local help = t:AddRightGroupbox("Help", "circle-help")
+	label(help, "Yellow is the next spot, green are more spots for the same block, turned the same way. Red means a wrong block sits there. The card says what to press.")
+	label(help, "If something doesn't work, press Copy report and paste it where you got this script. It has no names of players in it.")
+	row(help, { { "Copy report", copyReport } })
 end)
 
 -- settings that stay
@@ -15124,27 +11119,27 @@ local function readSettings()
 		end
 		return usual
 	end
-	Builder.speed = number("speed", 1, 10, Builder.speed)
+	Guide.spots = number("spots", 1, 40, Guide.spots)
+	Guide.painting = flag("painting", true)
+	Guide.setting = flag("setting", true)
 	Session.detail = number("detail", 1, 10, Session.detail)
 	Session.parts = number("parts", 500, 8000, Session.parts)
 	Ghost.fade = number("fade", 0, 0.9, Ghost.fade)
 	Session.ghost = flag("ghost", true)
-	Session.autosave = flag("autosave", true)
-	Session.clean = flag("clean", false)
 end
 tab("Settings", "settings", function(t)
-	local left, right = t:AddLeftGroupbox("Building", "hammer"), t:AddRightGroupbox("Looks", "palette")
-	left:AddSlider("pcb_speed", { Text = "Speed", Default = Builder.speed, Min = 1, Max = 10, Rounding = 0, Callback = function(v)
-		Builder.speed = v
-		keep("speed", v)
+	local left, right = t:AddLeftGroupbox("Guide and designs", "footprints"), t:AddRightGroupbox("Looks", "palette")
+	left:AddSlider("pcb_spots", { Text = "Spots shown at once", Default = Guide.spots, Min = 1, Max = 40, Rounding = 0, Callback = function(v)
+		Guide.spots = v
+		keep("spots", v)
 	end })
-	left:AddToggle("pcb_autosave", { Text = "Save my plot before every build", Default = Session.autosave, Callback = function(v)
-		Session.autosave = v
-		keep("autosave", v)
+	left:AddToggle("pcb_painting", { Text = "Guide me through the colours", Default = Guide.painting, Callback = function(v)
+		Guide.painting = v
+		keep("painting", v)
 	end })
-	left:AddToggle("pcb_clean", { Text = "Empty my plot before building", Default = Session.clean, Callback = function(v)
-		Session.clean = v
-		keep("clean", v)
+	left:AddToggle("pcb_setting", { Text = "Guide me through the settings", Default = Guide.setting, Callback = function(v)
+		Guide.setting = v
+		keep("setting", v)
 	end })
 	left:AddSlider("pcb_usual", { Text = "Usual detail of designs", Default = Session.detail, Min = 1, Max = 10, Rounding = 0, Callback = function(v)
 		Session.detail = v
@@ -15211,42 +11206,33 @@ function UI.start(unloaded)
 			link:Disconnect()
 		end
 		table.clear(UI.links)
-		if Builder.job then
-			Builder.stop()
-		end
-		Learn.stop()
+		Guide.stop()
 		Preview.stop()
 		Ghost.hide()
 		Session.onChat, Session.onDraft, Session.onBusy = nil, nil, nil
-		Builder.onLog, Builder.onProgress, Learn.onChange = nil, nil, nil
+		Guide.onChange, Guide.onLog = nil, nil
 		unloaded()
 	end)
 	Preview.mount()
 	for _, t in UI.tabs do
 		t.fill(Window:AddTab(t.name, t.icon))
 	end
-	panel()
+	guideCard()
 
 	Session.onChat = bubble
 	Session.onDraft = function()
 		drawFacts()
 		drawKeys()
 		drawTypes()
+		drawNeeds()
 	end
 	Session.onBusy = function()
 		drawJob(true)
 	end
-	Builder.onProgress = function(job)
-		drawJob(job.finished)
+	Guide.onChange = function()
+		drawJob()
 	end
-	Builder.onLog = UI.write
-	Learn.onChange = function(_, text)
-		drawLearn()
-		if text then
-			UI.write(text)
-			UI.notify("Learn", text)
-		end
-	end
+	Guide.onLog = UI.write
 	table.insert(UI.links, UserInputService.TouchTapInWorld:Connect(function(position, onButton)
 		if tapping and not onButton then
 			task.spawn(tapped, position)
@@ -15265,16 +11251,14 @@ function UI.start(unloaded)
 		end
 	end)
 	drawFacts()
-	drawLearn()
-	Session.say("ai", "Hi! Tell me what to build, for example: make me a shredder tank with 4 rotors. I show it first and only build it when you press Build it.")
+	drawNeeds()
+	Session.say("ai", "Hi! Tell me what to build, for example: make me a shredder tank with 4 rotors. I show it first. Press Guide me when you like it, and I show you step by step how to build it.")
 	task.spawn(function()
 		refreshBuilds()
 		if UI.stopped then
 			return
 		end
-		Learn.open()
-		drawLearn()
-		UI.notify("Ready", "Type what you want in the AI Builder tab, or pick a build in the Steal tab. Building works by itself.", 8)
+		UI.notify("Ready", "Type what you want in the AI Builder tab, or pick a build in the Steal tab. Then press Guide me.", 8)
 	end)
 	return Library
 end
