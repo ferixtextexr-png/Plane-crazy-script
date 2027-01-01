@@ -10,7 +10,7 @@ __modules["Config"] = function()
 -- Every value that depends on the game's build lives here or in FactsData, with where it came from.
 -- `nil` means unknown; nothing is guessed. What the script learns in the live game wins over all of this.
 return {
-	Version = "1.3.0",
+	Version = "1.5.0",
 	Folder = "PlaneCrazyBuilder",
 	UI = {
 		Base = "https://raw.githubusercontent.com/deividcomsono/Obsidian/",
@@ -70,9 +70,20 @@ return {
 	War = {
 		Armour = { Name = "ExplosiveBlock", Settings = { ["On impact"] = false, ["Arm on Key"] = true, ["Ignore self"] = true, Explode = "P" } },
 		Tip = { Name = "ExplosiveBlock", Settings = { ["On impact"] = true, ["Impact Speed"] = 100, ["Ignore self"] = true, Explode = "P" } },
-		-- the open end of these two looks along their own -X (dark end disc of the block models of version 7632)
-		Lava = "LavaSpitter",
-		Fireworks = "Fireworks",
+	},
+
+	-- How many of a type one build may have. Source: plane-crazy.fandom.com, pages Weaponry (5 June 2026), Motor and Motor 2 (1 September 2026),
+	-- Angle Lock, Hinge (2024), Compress Block (5 August 2026), Block 1x1 (2020). 200 explosive blocks, 10 guns, 12 rockets and 4 fireworks are also
+	-- exactly the most that any of 34 real builds has. I know no limit for a type that isn't here.
+	Limits = {
+		ExplosiveBlock = 200, ExplosiveBall = 200, Gun = 10, Rocket = 12, Fireworks = 4, LavaSpitter = 2, Cutter = 999, MotorBlock = 999, MotorBlock2 = 1200, AngleLock = 1200, HingeBlock = 1200,
+		CompressionBlock = 2000, BlockStd = 1500,
+	},
+	-- Types only players have who found them in an event or bought them, same source (Parts, 13 November 2026, and the page of each block).
+	-- My own designs never use one.
+	Events = {
+		LavaSpitter = "summer event", WaterJet = "summer event", WaterWheel = "summer event", Fireworks = "winter event", SkiBoth = "winter event", SkiFlat = "winter event", SkiFront = "winter event",
+		SnowBlower = "winter event", SparklePot = "winter event", FestiveLights = "winter event", Gift = "winter event", Gold = "April Fools event",
 	},
 
 	-- Names seen in public scripts from 2021 to November 2026 (github.com: o7-Fire/Roblox-4, ManfaceClan/Scripts, niikkzx/Plane-Crazy,
@@ -84,6 +95,24 @@ return {
 		Loading = "^Loading ", -- in front of the owner's name while a build is still being sent
 		Flying = "%s*Aircraft$", -- behind the owner's name once a build is spawned
 		Owner = "Owner",
+	},
+
+	-- Free models for everything I have no design of my own for. Both addresses are Roblox's own toolbox service, tried on 1 January 2027: they
+	-- answer without an account and without a key. Only the typed words go out, nothing about the player.
+	Models = {
+		Search = "https://apis.roblox.com/toolbox-service/v1/marketplace/10?limit=%d&keyword=%s&includeOnlyVerifiedCreators=false",
+		Details = "https://apis.roblox.com/toolbox-service/v1/items/details?assetIds=%s",
+		Results = 30, -- the most one answer holds
+		Tries = 4, -- models that may fail to load before I give up
+		Wait = 12, -- seconds for one answer
+		Parts = 2500, Files = 40, Lines = 60000, -- what a phone reads from one model: its biggest parts, mesh files, rays along the meshes
+		Triangles = 150000, -- bigger models lose points in the choice
+		Blocks = { 80, 3700 }, -- of a build at detail 1 and 10; every step has 1.7 times as many
+		Cells = { 12, 51 }, -- length in blocks at detail 1 and 10, as long as the number of blocks allows it
+		Most = 4500,
+		-- how many of the 64 points in a cell a slope has to fit better than a straight block. Tried on four real meshes: at 0 they look shaggy,
+		-- at 10 like stairs; 5 saves one block in six as well.
+		Slope = 5,
 	},
 
 	-- Building by hand with help: the script only looks at the game's own build tool, it never uses it. Where the names come from: [S] a public
@@ -730,10 +759,14 @@ for line in Data.Blocks:gmatch("[^\n]+") do
 		sides = f[14] ~= "" and f[14] or "000000", -- -x +x -y +y -z +z: 0 edge only, 1 part of it, 2 all of it
 		raw = f[13],
 	}
+	-- the game's menu has the names "Half Wedge Up" and "Half Wedge Down" twice, once for the glass one
+	if entry.name:find("^Glass") and not entry.shown:find("^Glass") then
+		entry.shown = "Glass " .. entry.shown
+	end
 	Facts.blocks[entry.name] = entry
 	table.insert(Facts.list, entry.name)
 	Facts.count += 1
-	Facts.byShown[entry.shown:lower()] = Facts.byShown[entry.shown:lower()] or entry
+	Facts.byShown[entry.shown:lower()] = entry
 end
 
 -- a type the live game has and the list does not; World measures it from the block it saw
@@ -1734,6 +1767,31 @@ local function forward(bp)
 		end
 	end
 	return 0, 0, -1, nil
+end
+
+-- what nobody can place, or not everybody: more of a type than the game allows in one build, types that only come from an event.
+-- { n, count, most = the limit | event = where it comes from }, the worst first
+function Check.over(bp)
+	local count, out = {}, {}
+	for _, b in bp.blocks do
+		count[b.n] = (count[b.n] or 0) + 1
+	end
+	for n, c in count do
+		local most = Config.Limits[n]
+		if most and c > most then
+			table.insert(out, { n = n, count = c, most = most })
+		end
+		if Config.Events[n] then
+			table.insert(out, { n = n, count = c, event = Config.Events[n] })
+		end
+	end
+	table.sort(out, function(a, b)
+		if (a.most ~= nil) ~= (b.most ~= nil) then
+			return a.most ~= nil
+		end
+		return a.count > b.count or a.count == b.count and a.n < b.n
+	end)
+	return out
 end
 
 function Check.run(bp)
@@ -3036,7 +3094,15 @@ function Canvas:build(options)
 	return out
 end
 
+local PLAIN = { BlockStd = true, HalfBlock = true }
 local prepared = {}
+-- the same as a row of single blocks: { name, how many, cells before its own one }
+local LONG = {
+	BlockStd = { { "BlockBeam2", 7, 3 }, { "BlockBeam", 4, 1 } },
+	WedgeStd = { { "WedgeBeam", 4, 2 } },
+	HalfBlock = { { "HalfBeam", 4, 2 } },
+}
+
 function Canvas:fit(r, options, out)
 	local id = options.allowed or "all"
 	if not prepared[id] then
@@ -3112,6 +3178,9 @@ function Canvas:fit(r, options, out)
 		return not isGlass or Sculpt.Glass[candidate.name] ~= nil
 	end
 
+	-- how many points a slope has to fit better than a straight block
+	local steep = options.steep or 0
+
 	-- the best single block for every cell on the surface
 	local surface, bestOf, costOf = {}, {}, {}
 	local remember = {}
@@ -3127,7 +3196,7 @@ function Canvas:fit(r, options, out)
 				local best, cost = nil, count(l) + count(h) -- leaving the cell empty
 				for _, c in singles do
 					if (not centre or c.even) and usable(c, isGlass) then
-						local v = count(bxor(l, c.cells[1][4])) + count(bxor(h, c.cells[1][5])) + BLOCK_COST
+						local v = count(bxor(l, c.cells[1][4])) + count(bxor(h, c.cells[1][5])) + BLOCK_COST + (PLAIN[c.name] and 0 or steep)
 						if v < cost then
 							best, cost = c, v
 						end
@@ -3185,8 +3254,8 @@ function Canvas:fit(r, options, out)
 						break
 					end
 				end
-				if ok and err + BLOCK_COST < was then
-					table.insert(offers, { gain = was - err - BLOCK_COST, i = i, c = c })
+				if ok and err + BLOCK_COST + steep < was then
+					table.insert(offers, { gain = was - err - BLOCK_COST - steep, i = i, c = c })
 				end
 			end
 		end
@@ -3240,11 +3309,6 @@ function Canvas:fit(r, options, out)
 	-- what is left, straight runs first
 	local merge = options.merge ~= false
 	local allowed = options.allowed
-	local BEAMS = {
-		BlockStd = { { "BlockBeam2", 7, 3 }, { "BlockBeam", 4, 1 } },
-		WedgeStd = { { "WedgeBeam", 4, 2 } },
-		HalfBlock = { { "HalfBeam", 4, 2 } },
-	}
 	local along = { { 1, 0, 0, 1 }, { 0, 0, 1, stepZ }, { 0, 1, 0, stepY } }
 	local function runAt(i, best, step, reach, limit)
 		local n = 1
@@ -3267,7 +3331,7 @@ function Canvas:fit(r, options, out)
 			local x, y, z = k % nx, k // stepY % ny, k // stepZ
 			local lk = looks[look[i]]
 			local done = false
-			for _, beam in merge and BEAMS[best.name] or {} do
+			for _, beam in merge and LONG[best.name] or {} do
 				if not done and (not allowed or allowed(beam[1])) and not (lk.glass and not Sculpt.Glass[beam[1]]) then
 					for _, dir in along do
 						local fits = true
@@ -3313,6 +3377,95 @@ function Canvas:fit(r, options, out)
 			end
 		end
 	end
+end
+
+-- Joining rows -----------------------------------------------------------------------------------------------------------
+local ROWS = { { 1, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 } }
+-- the turn in which the long block lies along `way` and looks like the single one; nil = it can't
+local function alongside(b, way)
+	local function lies(code, x, y, z)
+		local wx, wy, wz = Grid.apply(Grid.Turns[code], x, y, z)
+		return abs(wx * way[1] + wy * way[2] + wz * way[3]) > 0.5
+	end
+	if b.n == "BlockStd" then
+		for code = 0, 23 do
+			if lies(code, 0, 0, 1) then
+				return code
+			end
+		end
+	end
+	-- slopes and half blocks grow along their own x; a half block may be turned around its own up side for that
+	for quarters = 0, b.n == "HalfBlock" and 1 or 0 do
+		local code = Grid.combine(b.r, Grid.Quarter[quarters])
+		if lies(code, 1, 0, 0) then
+			return code
+		end
+	end
+	return nil
+end
+
+-- rows of equal blocks become the game's long blocks: the same shape with less to place
+function Sculpt.beams(bp)
+	local at, order = {}, {}
+	for i, b in bp.blocks do
+		if LONG[b.n] and b.r and not (b.s or b.cs or b.ts or b.k or b.j) then
+			local c = Sculpt.cellsOf(b)[1]
+			local id = cellKey(c[1], c[2], c[3])
+			local whole = Sculpt.place(b.n, c[1], c[2], c[3], b.r)
+			if not at[id] and abs(whole.x - b.x) + abs(whole.y - b.y) + abs(whole.z - b.z) < 0.05 then
+				local side = b.n == "WedgeStd" and b.r or b.n == "HalfBlock" and table.concat({ Grid.apply(Grid.Turns[b.r], 0, 1, 0) }, ",") or ""
+				at[id] = { b = b, i = i, c = c, look = table.concat({ b.n, tostring(side), tostring(b.c), tostring(b.t), tostring(b.g), tostring(b.o) }, " ") }
+				table.insert(order, at[id])
+			end
+		end
+		if i % 200 == 0 then
+			Sculpt.breathe()
+		end
+	end
+	table.sort(order, function(a, b)
+		local p, q = a.c, b.c
+		return p[2] < q[2] or p[2] == q[2] and (p[3] < q[3] or p[3] == q[3] and p[1] < q[1])
+	end)
+	local long = {} -- number of a joined block = the long one that stands for it, or false
+	for _, n in { 7, 4 } do
+		for _, way in ROWS do
+			for i, w in order do
+				for _, kind in LONG[w.b.n] do
+					local code = kind[2] == n and long[w.i] == nil and alongside(w.b, way)
+					local run = {}
+					while code and #run < n do
+						local o = at[cellKey(w.c[1] + way[1] * #run, w.c[2] + way[2] * #run, w.c[3] + way[3] * #run)]
+						if not o or o.look ~= w.look or long[o.i] ~= nil then
+							break
+						end
+						table.insert(run, o)
+					end
+					if #run == n then
+						local first = math.huge
+						for _, c in Facts.shapes[kind[1]] do
+							local x, y, z = Grid.apply(Grid.Turns[code], c.x, c.y, c.z)
+							first = min(first, Grid.round(x * way[1] + y * way[2] + z * way[3]))
+						end
+						for _, o in run do
+							long[o.i] = false
+						end
+						long[w.i] = Sculpt.place(kind[1], w.c[1] - way[1] * first, w.c[2] - way[2] * first, w.c[3] - way[3] * first, code, { c = w.b.c, t = w.b.t, g = w.b.g, o = w.b.o })
+					end
+				end
+				if i % 300 == 0 then
+					Sculpt.breathe()
+				end
+			end
+		end
+	end
+	local out = {}
+	for i, b in bp.blocks do
+		if long[i] ~= false then
+			table.insert(out, long[i] or b)
+		end
+	end
+	bp.blocks = out
+	return bp
 end
 
 -- Scaling a finished build ---------------------------------------------------------------------------------------------
@@ -4162,7 +4315,7 @@ function Kit:weapon(kind, x, y, z, key, o)
 		for w = z - 2, z do
 			part("Rod", x, y, w, ROUND, "bright")
 		end
-		part("Cylinder", x, y, z + 1, ROUND, "bright")
+		part("BlockStd", x, y, z + 1, 0, "bright") -- what the release block holds has to be a full block
 		part("Cylinder", x, y, z + 2, ROUND, "accent")
 		part("Cylinder", x, y, z + 3, ROUND, "bright")
 		part("Cone", x, y, z + 4, BACK, "dark")
@@ -4172,7 +4325,7 @@ function Kit:weapon(kind, x, y, z, key, o)
 	elseif kind == "tank" then
 		part("Cone", x, y, z - 4, FRONT, "second")
 		for w = z - 3, z + 3 do
-			part("Cylinder", x, y, w, ROUND, w % 3 == 0 and "second" or "main")
+			part(w == z and "BlockStd" or "Cylinder", x, y, w, w == z and 0 or ROUND, w % 3 == 0 and "second" or "main")
 		end
 		part("Cone", x, y, z + 4, BACK, "second")
 	else
@@ -4180,7 +4333,7 @@ function Kit:weapon(kind, x, y, z, key, o)
 		part("Cylinder", x, y, z - 3, ROUND, "band")
 		part("ExplosiveBlock", x, y, z - 2, 0, "bright", { s = { ["On impact"] = true } })
 		for w = z - 1, z + 2 do
-			part("Cylinder", x, y, w, ROUND, w == z + 1 and "accent" or "bright")
+			part(w == z and "BlockStd" or "Cylinder", x, y, w, w == z and 0 or ROUND, w == z + 1 and "accent" or "bright")
 		end
 		part("RocketEngine", x, y, z + 3, 0, "metal")
 		for _, f in { { 1, 0, "-X" }, { -1, 0, "+X" }, { 0, -1, "+Y" } } do
@@ -4444,8 +4597,8 @@ function Kit:rotor(x, y, z, axis, o)
 		local settings = { Speed = speed, MaxTorque = Config.Cutter.Torque, Forward = side < 0 and keys[2] or keys[1], Backward = side < 0 and keys[1] or keys[2] }
 		self:joint("MotorBlock", x * side, y, z, name, settings, function(k)
 			local cx, cy, cz = x * side + ax[1], y + ax[2], z + ax[3]
-			local flat = Grid.turnX(name, plane[1][4])
-			k:put("Cylinder 3x3", cx, cy, cz, flat, o.hub or "metal")
+			-- the hub is a cross of full blocks: the motor holds the one in the middle, the arms go on from the others
+			k:put("BlockStd", cx, cy, cz, 0, o.hub or "metal")
 			k:put("PlateCylinder", cx + ax[1], cy + ax[2], cz + ax[3], Grid.turnX(NEGATIVE[name], plane[1][4]), o.cap or "glow")
 			for i, along in plane do
 				if i <= arms / 2 then
@@ -4454,10 +4607,10 @@ function Kit:rotor(x, y, z, axis, o)
 						local function at(r, t)
 							return cx + along[1] * r * s + across[1] * t, cy + along[2] * r * s + across[2] * t, cz + along[3] * r * s + across[3] * t
 						end
-						for r = 2, reach - 1 do
+						for r = 1, reach - 1 do
 							local px, py, pz = at(r, 0)
-							k:put("BlockStd", px, py, pz, 0, r == reach - 1 and (o.tip or "accent") or o.arm or "second")
-							for t = -1, 1, 2 do
+							k:put("BlockStd", px, py, pz, 0, r == 1 and (o.hub or "metal") or r == reach - 1 and (o.tip or "accent") or o.arm or "second")
+							for t = r == 1 and 2 or -1, 1, 2 do
 								local qx, qy, qz = at(r, t)
 								k:put("Cutter", qx, qy, qz, Grid.turn(name, t > 0 and NEGATIVE[across[4]] or across[4]), "blade")
 							end
@@ -4468,11 +4621,12 @@ function Kit:rotor(x, y, z, axis, o)
 				end
 			end
 		end, { name = "rotor", role = "part" })
-		-- nothing small may be put where the blades pass
+		-- nothing small may be put where the blades pass, nor right below them where it could hold them
 		local cx, cy, cz = x * side + ax[1], y + ax[2], z + ax[3]
 		local far = reach + 0.75
-		local kind = axis:sub(2)
-		table.insert(self.sweeps, kind == "Y" and Sculpt.tube("y", cx, cz, cy - 0.5, cy + 0.5, far) or kind == "X" and Sculpt.tube("x", cz, cy, cx - 0.5, cx + 0.5, far) or Sculpt.tube("z", cx, cy, cz - 0.5, cz + 0.5, far))
+		local middle, way = ax[1] ~= 0 and cx or ax[2] ~= 0 and cy or cz, ax[1] + ax[2] + ax[3]
+		local lo, hi = middle - 0.5 - max(0, way), middle + 0.5 - min(0, way)
+		table.insert(self.sweeps, ax[2] ~= 0 and Sculpt.tube("y", cx, cz, lo, hi, far) or ax[1] ~= 0 and Sculpt.tube("x", cz, cy, lo, hi, far) or Sculpt.tube("z", cx, cy, lo, hi, far))
 	end
 	one(1)
 	if o.twin ~= false and x ~= 0 then
@@ -5014,6 +5168,7 @@ return Look
 end
 __modules["ShredderParts"] = function()
 -- The parts all shredders are put together from: balls of flat faces, curled blades, hubs, arms, pods, cannons, engine drums, armour.
+-- A motor only ever touches full blocks, below and above: a player reported that the game refused a cylinder there.
 -- Every part is drawn once with its outer end along +y (cannons: muzzle toward -z) and stamped wherever a design needs it.
 local Config = import("Config")
 local Grid = import("Grid")
@@ -5133,6 +5288,7 @@ function Parts.rotor(k, o)
 	local speed = Parts.speed(reach)
 	return k:module(function(m)
 		m:joint("MotorBlock", 0, R - 3, 0, "+Y", Parts.motor(speed), function(q)
+			q:put("BlockStd", 0, R - 2, 0, 0, "accent")
 			q:fill(Parts.ball(0, R, 0, 2.5, 4, 4.5), "main")
 			Parts.armour(q, -1, R - 1, -1, 1, R + 1, 1, "accent", function(x, y, z)
 				return abs(x) + abs(y - R) + abs(z) <= 2
@@ -5180,7 +5336,12 @@ function Parts.arm(k, y0, y1)
 		else
 			m:fill(box(-0.5, foot, -0.5, 0.5, y1 - 0.5, 0.5), "main")
 		end
-		m:put("Cylinder1p5", 0, y1, 0, LONG["+Y"], "dark")
+		-- the bearing: a full block for the motor, round because of the pipes along its sides
+		m:put("BlockStd", 0, y1, 0, 0, "dark")
+		for _, d in { "+X", "-X", "+Z", "-Z" } do
+			local a = Grid.Axes[d]
+			Parts.pipe(m, a[1], y1, a[3], d, "+Y", "metal")
+		end
 	end, { mirror = 0 })
 end
 
@@ -5197,9 +5358,9 @@ function Parts.cap(k, y0)
 	end)
 end
 
--- one weapon with its own engine, along z, muzzle toward -z. Cell 0, 1, 0 is the middle of its body; it reaches from z = -7 to 5.
--- kind: "gun" = barrel between four lights, "lava" = lava spitter in a ring of lights
-function Parts.cannon(k, kind)
+-- a gun with its own engine, along z, muzzle between four lights toward -z. Cell 0, 1, 0 is the middle of its body; it reaches from
+-- z = -7 to 5.
+function Parts.cannon(k)
 	return k:module(function(m)
 		m:fill(Sculpt.planes({ -1.5, -0.5, -1.5, 1.5, 2.5, 2.5 }, function(u, y, _)
 			return u + abs(y - 1) <= 2 + E
@@ -5208,24 +5369,16 @@ function Parts.cannon(k, kind)
 		m:put("Cylinder 3x3", 0, 1, 3, Kit.Round, "dark")
 		m:put("RocketEngine", 0, 1, 4, 0, "metal")
 		m:put("Cylinder 3x3", 0, 1, -2, Kit.Round, "dark")
-		if kind == "lava" then
-			m:put(War.Lava, 0, 1, -4, Grid.turnX("+Z", "+Y"), "accent", { s = { Fire = "F", Toggle = true } })
-			for _, y in { 0, 2 } do
-				m:pair("Cylinder", 1, y, -3, Kit.Round, "metal")
-				m:pair("PlateCylinder", 1, y, -4, Grid.turnX("+Z", "+Y"), "hot")
-			end
-		else
-			for _, y in { 0, 2 } do
-				m:pair("Cylinder", 1, y, -3, Kit.Round, "metal")
-				m:pair("Rod", 1, y, -4, Kit.Round, "metal")
-				m:pair("PlateCylinder", 1, y, -5, Grid.turnX("+Z", "+Y"), "lamp")
-			end
-			m:put("Cylinder", 0, 1, -3, Kit.Round, "dark")
-			m:put("Cylinder", 0, 1, -4, Kit.Round, "dark")
-			m:put("Rod", 0, 1, -5, Kit.Round, "dark")
-			m:put("Cylinder", 0, 1, -6, Kit.Round, "dark")
-			m:put("Gun", 0, 1, -7, 0, "part")
+		for _, y in { 0, 2 } do
+			m:pair("Cylinder", 1, y, -3, Kit.Round, "metal")
+			m:pair("Rod", 1, y, -4, Kit.Round, "metal")
+			m:pair("PlateCylinder", 1, y, -5, Grid.turnX("+Z", "+Y"), "lamp")
 		end
+		m:put("Cylinder", 0, 1, -3, Kit.Round, "dark")
+		m:put("Cylinder", 0, 1, -4, Kit.Round, "dark")
+		m:put("Rod", 0, 1, -5, Kit.Round, "dark")
+		m:put("Cylinder", 0, 1, -6, Kit.Round, "dark")
+		m:put("Gun", 0, 1, -7, 0, "part")
 	end, { mirror = 0, tint = function(role, _, _, z)
 		return role == "main" and z % 2 == 0 and "accent" or role
 	end })
@@ -5309,7 +5462,7 @@ return function(Designs)
 		decorate = false,
 		dims = { 43, 43, 43 },
 		sizes = { 0.85, 1 },
-		knobs = { rotors = { 6, 1, 6 }, guns = { 8, 0, 8, 4 }, missiles = { 4, 0, 4, 4 } },
+		knobs = { rotors = { 6, 1, 6 }, guns = { 10, 0, 10, 2 }, missiles = { 12, 0, 12, 2 } },
 		goals = {},
 		tell = function(p)
 			return { string.format("rotor speed %d, so the tips stay slow enough to do damage", p.spin) }
@@ -5327,7 +5480,7 @@ return function(Designs)
 			local rotor, speed = Parts.rotor(k, { middle = R, from = 3, pieces = pieces, tip = "bomb" })
 			p.spin = speed
 			local arm = Parts.arm(k, P + 3, R - 4)
-			local gun, lava = Parts.cannon(k, "gun"), Parts.cannon(k, "lava")
+			local gun, eye = Parts.cannon(k), Parts.cap(k, 3)
 			local lift, push = Parts.engines(k, { "E", "Q" }, small and 9 or 21), Parts.engines(k, nil, small and 9 or 21, { "+X", "-X", "+Z" })
 			local cap = Parts.cap(k, P + 3)
 			local neck = Parts.pipes(k, H + 0.5, P - 2.5 - H)
@@ -5361,17 +5514,40 @@ return function(Designs)
 					k:stamp(cap, toward(d), 0, CY, 0)
 				end
 			end
-			-- weapons: beside the pods on top and below, above and below the pods at the sides, all of them look ahead
-			for _, s in { -1, 1 } do
-				for _, t in { -1, 1 } do
-					if p.guns >= 4 then
-						k:stamp(gun, 0, s * P, CY + t * 4 - 1, 1)
-					end
-					if p.guns >= 8 then
-						k:stamp(gun, 0, s * 4, CY + t * P - 1, 1)
+			-- weapons, all of them look ahead: above and below the pods at the sides, then beside the pods on top and below, then above and
+			-- below the pod in front, where a small one has no room between pod and blades. Every cannon but those two carries homing
+			-- rockets, which reach other shredders from far away.
+			p.guns = small and math.min(p.guns, 8) or p.guns
+			local function both(n)
+				return p.guns >= n and { 1, -1 } or p.guns >= n - 2 and { 1 } or {}
+			end
+			local side, top, left = both(4), both(8), p.missiles
+			for _, t in side do
+				k:stamp(gun, 0, P, CY + t * 4 - 1, 1)
+				k:stamp(gun, 0, -P, CY + t * 4 - 1, 1)
+			end
+			for _, t in top do
+				k:stamp(gun, 0, 4, CY + t * P - 1, 1)
+				k:stamp(gun, 0, -4, CY + t * P - 1, 1)
+			end
+			local function rockets(list, x, y, up, down)
+				for _, t in list do
+					if left >= 2 then
+						k:pair("Rocket", x, CY + t * y, 0, Grid.turn(t > 0 and up or down, "+Z"), "part", { s = { Fire = "Z", ["Close Tracking"] = true } })
+						left -= 2
 					end
 				end
-				k:stamp(lava, 0, 0, CY + s * 4 - 1, -8)
+			end
+			rockets(side, P, 6, "-Y", "+Y")
+			rockets(side, P + 2, 4, "-X", "-X")
+			rockets(top, 4, P + 2, "-Y", "+Y")
+			p.missiles -= left
+			for _, s in { -1, 1 } do
+				if p.guns >= 10 then
+					k:stamp(gun, 0, 0, CY + s * 4 - 1, -8)
+				end
+				-- a sensor dome in front of the pods on top and below
+				k:stamp(eye, toward("-Z"), 0, CY + s * P, 0)
 				k:stamp(push, Grid.turn("-Z", s > 0 and "+Y" or "-Y"), 0, CY + s * (small and 4 or 5), small and 11 or 12)
 			end
 			-- engines that carry it stand between the pods, on struts
@@ -5383,16 +5559,6 @@ return function(Designs)
 					k:stamp(lift, quarter, s * out, CY - 4, t * out)
 					k:stamp(strut, Grid.turn(t < 0 and "-Z" or "+Z", "+Y"), s * 8, CY, 0)
 					k:stamp(strut, Grid.turn(s < 0 and "-X" or "+X", "+Y"), 0, CY, t * 8)
-				end
-			end
-			-- homing rockets on the outer guns, a battery of fireworks in front of the pods above and below: both reach other shredders
-			-- from far away
-			for _, t in { -1, 1 } do
-				if p.missiles > 0 then
-					k:pair("Rocket", P, CY + t * 6, 0, t > 0 and Grid.turn("-Y", "+Z") or 0, "part", { s = { Fire = "Z", ["Close Tracking"] = true } })
-				end
-				for _, at in { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
-					k:put(Config.War.Fireworks, at[1], CY + t * P + at[2], -3, Kit.Round, "accent", { s = { Fire = "X" } })
 				end
 			end
 
@@ -5590,7 +5756,9 @@ return function(Designs)
 				reachOut(0)
 			end
 			local function pods(z)
-				k:pair("Cylinder 3x3", REACH + 5, 4, z, Grid.turnX("+Y", "+Z"), "second")
+				k:fill(Sculpt.planes({ REACH + 3.5, 3.5, z - 1.5, REACH + 6.5, 4.5, z + 1.5 }, function(u, _, w)
+					return abs(u - REACH - 5) + abs(w - z) <= 2 + 1e-6
+				end), "second")
 				k:pair("Cylinder 3x3", REACH + 5, 3, z, Grid.turnX("+Y", "+Z"), "main")
 				spin = k:rotor(REACH + 5, 5, z, "+Y", { arms = p.blades, reach = REACH })
 			end
@@ -5610,7 +5778,7 @@ return function(Designs)
 			if odd and p.rotors > 1 then
 				local z, high = max(LAMPS + 2, floor(C1 - 3)), 8
 				if p.guns >= 4 or class == 1 then
-					k:put("Cylinder", 0, 8, z, Grid.turnX("+Y", "+Z"), "metal") -- over the roof guns and lamps
+					k:put("BlockStd", 0, 8, z, 0, "metal") -- over the roof guns and lamps
 					high = 9
 				end
 				spin = k:rotor(0, high, z, "+Y", { arms = p.blades, reach = REACH, twin = false })
@@ -5651,6 +5819,7 @@ end
 __modules["Designs"] = function()
 -- The built-in designer: every kind of build is a small programme that shapes a hull, puts working parts in it and hands
 -- back blocks. All sizes follow `p.size`, so "bigger" and "smaller" redraw the same idea instead of stretching it.
+local Config = import("Config")
 local Grid = import("Grid")
 local Kit = import("Kit")
 local Paint = import("Paint")
@@ -5975,6 +6144,31 @@ function Designs.paint(bp, plan)
 	return Paint.finish(bp, set, { camo = plan.camo, panels = (plan.detail or 8) >= 4 })
 end
 
+-- The game gives only so many explosive blocks per build. Those furthest out stay, they meet the enemy first; deep inside a plain block does.
+local function ration(bp)
+	local most, list, x, y, z = Config.Limits.ExplosiveBlock, {}, 0, 0, 0
+	for _, b in bp.blocks do
+		x, y, z = x + b.x, y + b.y, z + b.z
+		if b.n == "ExplosiveBlock" then
+			table.insert(list, b)
+		end
+	end
+	if #list <= most then
+		return
+	end
+	x, y, z = x / #bp.blocks, y / #bp.blocks, z / #bp.blocks
+	local far = {}
+	for i, b in list do
+		far[b] = (b.x - x) ^ 2 + (b.y - y) ^ 2 + (b.z - z) ^ 2 - i * 1e-4
+	end
+	table.sort(list, function(a, b)
+		return far[a] > far[b]
+	end)
+	for i = most + 1, #list do
+		list[i].n, list[i].s = "BlockStd", nil
+	end
+end
+
 function Designs.make(plan)
 	local kind = Designs.kinds[plan.kind]
 	assert(kind, "I have no design for that")
@@ -5988,6 +6182,7 @@ function Designs.make(plan)
 		bp.meta[key] = v
 	end
 	bp.meta.seats = k.seats
+	ration(bp)
 	Designs.paint(bp, plan)
 	bp.meta.picks = kind.tell and kind.tell(plan) or {}
 	return bp, k, notes, plan
@@ -5995,9 +6190,74 @@ end
 
 return Designs
 end
+__modules["Nouns"] = function()
+-- Generated by tools/make_nouns.py. Real things whose names look like a typing mistake of a word the chat knows, so that a plant stays a
+-- plant and never becomes a plane. Word list: WordNet 3.1, Princeton University, plus some well-known names.
+local Nouns = {}
+for w in ([[
+advisor aeon aery aide airline allen ally alto ancient anterior arbor area armoire armorer armory armourer armoury arrival arse arum ascent aster 
+attache attacker auger bach backing backyard bagger bait balance bale balk balm band banger bank banker barbell barge bark barker barrier bast baster 
+bath batter battery beach bead beaker beast beat beater beet bell belle bellow belt bender bent bevel bight bike bill billy binding bite bitter 
+bitters blackjack bladder blank blighter blinker blister blocker blotter blow blower blueing bluey bluster boar bogy bollock bolster bolt bombus bone 
+boob book boot booth bore borrower bottle bough bounder bower brace bracing bracket brail brat breakable bream breather brig brim brisling brit 
+brocket broiler bronte broth brother brow browne brownie brush buck bull bullock bully bunt bunter bush bushing bust buster butt butter buttery 
+cabinet caisson cake calf caller camp cancer cane cant cantle canyon capsule captor carbine card cardoon carp carrel cart carving cashier cassite cast 
+caster catbird cattle cave centaur cero chance chancel changer channel chap char charge charger chassis chat cheat checker cheek chew chick chigger 
+chip chippewa chock chop chow chuck clack clam clapper clay cleaner cleat cleft climber clip clipper clock clot clove coal coaster coat coating coil 
+coke cole collage colon colonel colonial colorado colossus colours comb company compass complex compost computer cone contact cook cooling coon coop 
+cooper cope cord cordage cork corn corsage cotter counter courier courser cove cover cowl cowper crack crampon crap crate crawler crease creator 
+creature cree cricket crimper cripple croaker crofter crone croup crow crown crupper crusher cure current currier cutlery czar dame darn dart darter 
+deadeye deal deer delegate dent dentine denture descent deserter designer desk dessert dial dice dick digger digitalis dike dill dime dimple diver 
+dock dome dope dose doubter dough dove dreamer dribbler drinker drip drivel driveller driver drove drug duck duke dune dust dweller dwelling dyke 
+easter edger elastic element elver engineer etching ether exchange extract extremity face facing fake fall faller falls fare farm farrell fastener 
+fastness feast feather federal feed fellow ferment fibre fiddle fiddler fiend file fill filling finn fireplace fisherman fist flack flake flanker flap 
+flapper flare flasher flat flatbed flats flattop fleming flicker flier flight flipper floater flood flooring flop florist flour flower flue flume fold 
+font food fool foot footage footing ford forearm forester forking form formica forte founder frail frame framing freight freighter frill frog frontal 
+frost fuse gall gallery game general gent gill giver glasses glop glove glue goad goat gong goof goon goop gore goth gould gown grab grace grad grail 
+gram grant grass grating gravy greek greens grill ground grounds grunter gull gumbo gust gutter hack hail hair hairline hake hale hall hand hanging 
+harbour hare harrier hash hasp haven hawking hays haze heading heap heat heath heating hedge heel helix hellion helm hemp herb hero herr hess hide 
+highlighter hill hind hire hive hold hole holster homer homo hood hoof hook hoover hope hopper horse hose host housing howe hulk hunt hustler inferior 
+jack jade jail jelly jigger jook jude kachina kail kaki kale kassite keep kelly kill king kink kino kong lace lacing lager lake lama lamb lame lancet 
+land lane lapp larder lark last laugher layer lead lear learner ledge lefty lens letter levee lever lick lien lift limb line linen liner ling link 
+links lint loading loaf lobe lobster lock lodging loft loge logger loom loon loop lord loser lota lotus lough lounger louse lover luger luke lumber 
+lump lung lunger lure mace machinery madison maid mail maker male mall mane mann manna manx mare mark marker mars marx mary masking mast master mate 
+material mattole maze mead meade meal meany mend mesh mess messenger mike mill milt mime mine minister mink mire miro mist mitt mocha moire mold mole 
+monastery monitor monomer monsieur monsoon monstera moore mooring morse moss moth mother mould mounter mouse mover muck mulch mull munch muse mush 
+must mustard nail nanna nark neck nerd nest niche nick niece niger night nitrate node nook noose norse nude ocher oleander otter ouster outsider oven 
+pack packing padrone page pail pain paine palatine pall palm panacea panache pander pane pannier pant panther panting paramour park parker parlour 
+parr parsnip parting paste paster pate patient paving pawn pendent perch pest petal pick pike pile pill pilot pilus pine ping pith placebo plaice 
+planet plank planking planner plant planter plaster plastic plate platinum platter plotter plow plug plum plumber plunger pocket point pointer pole 
+poleaxe pool poop pope popper pore pork port portage post pottage pounder pout power prey pricker pricket primate priming print printer private prod 
+proof pull punk punster punt punter putter putz quack quarrel quid quilting quirk racer raceway racine rack racket rail railing rain rake ramp rand 
+range rape rattle rattler reactor realist rear redtail reed reel release remover renter rest retailer rice riddle ride rider rigger rill rime ringlet 
+rise roan roaster robe roberts rocker roofing rook room rooster root rootage rope ross round rounder rover ruck rung rust rustler saame sabin sack 
+sacking safe sage saint sake salve sami sample sampler sans sapling sauce saul saver saxe scan scanner scape scooter score scow screen scripps scuff 
+scuttle seal seam seating seducer seed seeder seeger serpent seta seth setter settler severn sewer shade shake shammer shank shaper share sharpie 
+shaving shaw shed shedding sheepman shelter shielding shifter shim shin shingle shipper shit shocker shoe shooter shop shopper shopping shoring short 
+shorts shot shoulder showman shrek shrew shutter silk sill sink sinner sinus sire skim skimmer skinner skipper slack slammer slat slating slattern 
+slave sleeper slick slicker slide slip slipper sliver slogger slop slot smasher smith smoothie smother snail snap sneaker snip snoot snorter snot 
+snuff soap sock socket soil sole solitary soma songster sort sorter sour souse spade span spanker spar spare spat speaker speedway speller spender 
+spice spiller spindle spinster spirits spitter splinter splinters sponger sport sportsman spotter spouter spreader springer sprinter sprocket staff 
+stag staging stair stake stalker stall stand starter stave stay steamship steed steeple steer steerer stele stemmer step sterope stevens stick sticker 
+stiff stinger stinker stoop stopper store story stoup stranger strangler striker string stringer strip striper stripper stroller stub stud study 
+stuffer stunner suds suer sunrise superior superman supper sura swab swag swamp swan sward sweat sweeper swimmer swing swinger tack tacking taker 
+tamil tang tanka tanner tape tare tattler teak tear teat teller tension tent terrier thai thane thaw thawing theatre thigh thinker thong thrasher 
+thresher thrower thunder tibetan tick tier tike tile till tiller timer tine tinker tint titania toad toaster tokay toller tomb toner tool topi topper 
+tornado torrent toter toughie tout towel town trace tracing tract tractor train trainer traitor tram tramper trampler transom transporter trapper 
+traveler trawl trawler tray treat tree trey trick trifle trigger trimmer trip tripe triplet tripoli tripper trough trunk trustee tuck tumbler turban 
+turbinate turf turning twat twig twill twins twister twit tyke umber undertaker underwriter undoer upright user vaccine vamp vane vanilla venter vest 
+villain vine vintner viola visitor viyella vizor voltage voucher wain wake waker wale wall wallace wand warburg ward ware warming warp warrior wart 
+washing washout waster waterer watt wattle wave ways wear wedge weed weight well west wetter wheat wheeler whey whin whip whistle whiting whitney 
+whooper whopper wick widow widower wife wiggler wight wilder wilding wilkins wind winder wine winker winner wiper wire wirer wise witch withe woad 
+womb woodman woodward woody wool word workings world worm wort wrack wrecker wren wright writer yale yank yardbird zany zeno zone zoro ]]):gmatch("%S+") do
+	Nouns[w] = true
+end
+return Nouns
+end
 __modules["Talk"] = function()
 -- Understands what is typed into the chat: what to build, how many of what, colours, size, and changes to the build that is on the
 -- table. Everything happens on the device, no account and no internet needed.
+local Nouns = import("Nouns")
 local Paint = import("Paint")
 
 local Talk = {}
@@ -6085,10 +6345,22 @@ add("op", { add = "add more extra plus attach another_set", remove = "remove del
 add("paint", { yes = "paint color colour recolor recolour painted colored coloured dye" })
 add("shade", { dark = "dark darker deep", light = "bright lighter pale pastel" })
 add("detail", { ["10"] = "super_detailed very_detailed insane_detail insanely_detailed most_detail more_detail more_details max_detail realistic hyper_realistic detailed", ["4"] = "less_detail less_details low_detail" })
-for phrase in ("me my a an the it its this that these those of and or for to on in at by from please pls plz can could would should you u i im want wanna need make build create design give get do does have really very super so some kind like just also too is are be as if but then now new another thing stuff cool nice good best better awesome epic sick insane crazy ever possible made using use there here be will let lets us our all every each both same type style shape looking looks look one's up down left right forward forwards back backwards front side sides bottom blocks block studs long wide tall high size twice half times time double triple percent bit much way out into over under put set change turn become into called named name number text saying says writing write that's thats what which who how why when color colour ok okay yes yeah yep sure go place spawn hi hello hey yo undo redo cancel stop pause resume continue help save load rotate flip mirror move check fix repair test surprise random something anything clear plot middle center centre around again nope never mind nevermind perfect great love thanks thank ty work works working fly flying flies drive drives driving shoot shoots shooting real life battle war military combat main inside interior outside smooth extremely cannot can't dont don't want wants hey ai bot swap replace instead only guy flies race sail float floats swim dive underwater walk walks walking hover hovers trails trail"):gmatch("%S+") do
+for phrase in ("me my a an the it its this that these those of and or for to on in at by from please pls plz can could would should you u i im want wanna need make build create design give get do does have really very super so some kind like just also too is are be as if but then now new another thing stuff cool nice good best better awesome epic sick insane crazy ever possible made using use there here be will let lets us our all every each both same type style shape looking looks look one's up down left right forward forwards back backwards front side sides bottom blocks block studs long wide tall high size twice half times time double triple percent bit much way out into over under put set change turn become into called named name number text saying says writing write that's thats what which who how why when color colour ok okay yes yeah yep sure go place spawn hi hello hey yo undo redo cancel stop pause resume continue help save load rotate flip mirror move check fix repair test surprise random something anything clear plot middle center centre around again nope never mind nevermind perfect great love thanks thank ty work works working fly flying flies drive drives driving shoot shoots shooting real life battle war military combat main inside interior outside smooth extremely cannot can't dont don't want wants hey ai bot swap replace instead only guy flies race sail float floats swim dive underwater walk walks walking hover hovers trails trail show find next previous different other before smth whatever bro bruh dude rn thx"):gmatch("%S+") do
 	word(phrase, "plain", true)
 end
 Talk.Words = WORDS
+
+local function words(text)
+	local out = {}
+	for w in text:gmatch("%S+") do
+		out[w] = true
+	end
+	return out
+end
+-- talk about the script and not about a thing
+local CHAT = words("lol lmao bruh wtf omg idk ik ngl smh hmm um uh oh ah wow damn shit fuck fucking fucked hell crap sucks suck sucked trash garbage bad worse worst ugly terrible horrible lame boring dumb stupid broken bug bugs buggy glitch glitchy lag laggy lags slow kicked banned ban kick error errors nothing works working work doesnt didnt wont cant isnt wasnt arent not done finished ready yet still wait waiting tired bored mad angry sorry welcome alright aight bet nah yup maybe true false same they he she him her his their your yours ur mine was were been being had doing goes going gonna gotta tell told said ask asked answer know knew think thought mean means understand hear try tried trying use used using hate rid script chat key keys plot menu button you u me i im we")
+-- says how much somebody wants it, never what
+local SLANG = words("ass badass af asf goated dope hella lowkey highkey legit fr ngl op")
 
 -- Typing mistakes -------------------------------------------------------------------------------------------------------------------------
 local function distance(a, b, most)
@@ -6126,8 +6398,9 @@ for phrase in WORDS do
 	end
 end
 
+-- gives back the word that was meant, and how sure that is: nil = as typed, true = a clear slip, false = a guess
 local function corrected(w)
-	if SINGLE[w] or #w < 4 or w:find("%d") then
+	if SINGLE[w] or #w < 4 or w:find("[^%a]") or Nouns[w] or Nouns[w:gsub("s$", "")] or CHAT[w] or SLANG[w] then
 		return w
 	end
 	local most = #w >= 7 and 2 or 1
@@ -6144,31 +6417,48 @@ local function corrected(w)
 			end
 		end
 	end
-	return best or w, best ~= nil
+	if not best then
+		return w
+	end
+	return best, least <= 1
 end
+Talk.corrected = corrected
 
 -- Reading -----------------------------------------------------------------------------------------------------------------------------------
 local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
--- a sentence as a list of { text, info, number }, "," between clauses
+-- a sentence as a list of { text, info, number, said = as typed unless it was a clear slip, guess }, "," between clauses
 local function split(text)
 	local list = {}
 	text = text:lower():gsub("%-", " "):gsub("'", ""):gsub("(%d)x ", "%1 "):gsub("#(%x%x%x%x%x%x)", " hex%1 ")
-	text = (text .. " "):gsub(" ([fatpu]) (%d+) ", " %1%2 ")
+	text = (" " .. text .. " "):gsub(" ([bcftpu]) (%d+) ", " %1%2 "):gsub(" (an?) a (%d+) ", " %1 a%2 ")
 	local raw = {}
 	for piece in text:gmatch("[^%s]+") do
 		local body, tail = piece:match("^(.-)([%.,;!%?]*)$")
-		for w in body:gmatch("[%w%.]+") do
+		for w in body:gmatch("[%w%.\128-\255]+") do
 			table.insert(raw, w)
 		end
 		if tail ~= "" then
 			table.insert(raw, ",")
 		end
 	end
+	local said, guess = {}, {}
+	for i = #raw, 1, -1 do
+		if SLANG[raw[i]] then
+			table.remove(raw, i)
+		elseif raw[i] == "plain" and (raw[i + 1] == nil or raw[i + 1] == ",") then
+			raw[i] = "plane"
+		end
+	end
 	for i, w in raw do
-		raw[i] = w == "," and w or corrected(w)
+		local sure
+		if w ~= "," then
+			raw[i], sure = corrected(w)
+		end
+		said[i] = sure and raw[i] .. "s" ~= w and raw[i] or w
+		guess[i] = sure == false
 	end
 	local i = 1
 	while i <= #raw do
@@ -6187,7 +6477,7 @@ local function split(text)
 			end
 		end
 		if found then
-			table.insert(list, { text = found, info = WORDS[found], number = WORDS[found].number })
+			table.insert(list, { text = found, info = WORDS[found], number = WORDS[found].number, guess = table.find(guess, true, i) ~= nil and table.find(guess, true, i) < i + size })
 		elseif tonumber(w) then
 			table.insert(list, { text = w, info = {}, number = tonumber(w) })
 		elseif w:match("^hex%x%x%x%x%x%x$") then
@@ -6195,6 +6485,7 @@ local function split(text)
 		else
 			table.insert(list, { text = w, info = {}, unknown = true })
 		end
+		list[#list].said = table.concat(said, " ", i, i + size - 1)
 		i += size
 	end
 	return list
@@ -6225,17 +6516,28 @@ local function only(list, words)
 	return true
 end
 
-local SMALL = "it this that the now please pls plz ok okay yes yeah yep sure go good nice cool great perfect love looks look and then just can you to do me my so really very , a thanks thank ty out on plot"
+local SMALL = "it this that the now please pls plz ok okay yes yeah yep sure go good nice cool great perfect love looks look and then just can you to do me my so really very , a thanks thank ty thx out on plot bro bruh dude yo rn"
 local function command(list, text, now)
 	local lower = text:lower()
 	if #list == 0 then
 		return nil
 	end
-	if has(list, "surprise", "random") or only(list, SMALL .. " make build something anything") and has(list, "something", "anything") then
+	if has(list, "surprise", "random") or only(list, SMALL .. " make build give i want something anything smth whatever") and has(list, "something", "anything", "smth", "whatever") then
 		return { act = "surprise" }
 	end
-	if lower:find("what can you") or lower:find("what do you") or lower:find("what else") or only(list, "help how does work this it what do i you use can to") then
+	-- the other models for the same words
+	if only(list, SMALL .. " another one next different other previous before back last show give try new want i make build get see find") then
+		if has(list, "previous", "before") or has(list, "back") and has(list, "go") or has(list, "last") and has(list, "one") then
+			return { act = "next", way = -1 }
+		elseif has(list, "next", "different", "other", "another") or has(list, "new") and has(list, "one") then
+			return { act = "next", way = 1 }
+		end
+	end
+	if lower:find("what can you") or lower:find("what do you") or lower:find("what else") or only(list, SMALL .. " help how does work this it what do i you use can to need want me some with") and has(list, "help", "how", "what") then
 		return { act = "help" }
+	end
+	if only(list, SMALL .. " guide help show me how to build place make where goes what does") and (has(list, "guide") or has(list, "help", "show") and has(list, "build", "place", "make") and has(list, "it", "this", "that")) then
+		return { act = "build" }
 	end
 	if only(list, "hi hello hey yo ai bot there") then
 		return { act = "hello" }
@@ -6307,9 +6609,146 @@ local function copy(v)
 	return out
 end
 
--- now = { plan = what is on the table, has = is there a build, base(kind, knob) = usual number }
+-- Anything else ---------------------------------------------------------------------------------------------------------------------------------
+local ASK = words("why how what whats who whos when where which is are am was were do does did has isnt doesnt didnt wont")
+local VERB = words("make build create design draw generate find give get show want need have")
+local LEAD = words(SMALL .. " help hi hello hey ai bot i im u we wanna would could will lets let us to be like looking into turn change maybe again")
+local ONTO = words("a an some another the my new one really very super so this that") -- between "make me" and the thing
+local TAIL = words("please pls plz bro bruh dude now rn right thanks thank you ty thx ok okay yk lol fr ngl too instead again asap here there or and with a an the of to for in on at it so then but tho though guys yeah yes as possible really very super thats looks look looking like ever ,")
+local VAGUE = words("thing things stuff something anything everything smth whatever one ones it this that those these kind type style shape cool nice good best better great awesome epic sick insane crazy perfect random real fun different other another next previous new love")
+local FRUIT = words("orange lime rose olive gold silver")
+local JOIN = words("with that which who wearing holding riding having has and in on for from like made next")
+
+-- the thing a sentence asks for, in its own words: "can you make me a red dragon pls" asks for a red dragon. nil = it asks for nothing new
+local function wished(list, now, act, changing)
+	local first = list[1]
+	if not first or ASK[first.text] or first.info.op or first.info.paint then
+		return nil
+	end
+	local n, i = #list, 1
+	local verb, it, article, the, me = false, false, false, false, false
+	while i <= n do
+		local w = list[i].text
+		if VERB[w] then
+			verb, it, the = true, false, false
+		elseif w == "a" or w == "an" or w == "some" or w == "another" then
+			article = true
+		elseif w == "it" or w == "this" or w == "that" or w == "them" then
+			it = true
+		elseif w == "the" or w == "my" or w == "its" then
+			the = true
+		elseif verb and (w == "me" or w == "us") then
+			me = true
+		elseif not LEAD[w] then
+			break
+		end
+		i += 1
+		if article or me then
+			break
+		end
+	end
+	while i < n and (ONTO[list[i].text] or list[i].number and not list[i + 1].info.clause) do
+		article = article or list[i].text == "a" or list[i].text == "an" or list[i].text == "another"
+		i += 1
+	end
+	if i > n or it and not article or list[i].info.op or list[i].info.paint then
+		return nil
+	end
+	-- where it ends: at a comma, or where the sentence goes on with "and paint it red"
+	local last = i
+	for k = i + 1, n do
+		local t, nxt = list[k], list[k + 1]
+		if t.info.clause or t.info.paint or t.info.op and t.info.op ~= "with" or t.text == "and" and nxt and (VERB[nxt.text] or nxt.info.paint or nxt.info.op or nxt.text == "it") then
+			break
+		end
+		last = k
+	end
+	local function look(t)
+		return t.info.size or t.info.grow or t.info.stretch or t.info.goal or t.info.detail
+	end
+	if the and (look(list[last]) or list[last].info.colour or list[i].info.part or list[i].info.knob) then
+		return nil -- "make the door red" is about what is there already
+	end
+	while last > i do
+		local t, before = list[last], list[last - 1]
+		if not (TAIL[t.text] or look(t) or t.number and not t.info.plain and before.info.clause or t.info.colour and (before.text == "in" or before.text == "and" or before.info.colour)) then
+			break
+		end
+		last -= 1
+	end
+	-- is there a thing in it at all?
+	local free = (verb or article) and (not now.has or (article or me) and not changing)
+	local thing, count = false, 0
+	for k = i, last do
+		local t = list[k]
+		count += 1
+		thing = thing or t.unknown or t.info.kind ~= nil and act == "make" or free and (t.info.part or t.info.knob or t.info.camo or t.info.plain and not VAGUE[t.text] and not LEAD[t.text] or FRUIT[t.text] and k == last)
+	end
+	if not thing then
+		return nil
+	end
+	if not (article or me) then
+		-- without "make me a" it has to be short and about nothing else
+		if count > 5 or changing and now.has then
+			return nil
+		end
+		for _, t in list do
+			if CHAT[t.text] and not LEAD[t.text] or not verb and ASK[t.text] then
+				return nil
+			end
+		end
+	end
+	local function said(from, to, plain)
+		local out = {}
+		for k = from, to do
+			local t = list[k]
+			if t.text ~= "," and not (plain and (look(t) or t.info.colour or t.info.shade or VAGUE[t.text] or t.text == "and" and list[k - 1] and list[k - 1].info.colour)) then
+				table.insert(out, t.said)
+			end
+		end
+		while #out > 1 and TAIL[out[#out]] do
+			out[#out] = nil
+		end
+		return #out > 0 and table.concat(out, " "):sub(1, 50) or nil
+	end
+	local wish = { words = said(i, last), size = nil }
+	local head = last
+	for k = i + 1, last do
+		local both = list[k].text == "and" and list[k - 1].info.colour and k < last and list[k + 1].info.colour
+		if JOIN[list[k].text] and not both then
+			head = k - 1
+			break
+		end
+	end
+	wish.head = head < last and said(i, head) or nil
+	wish.plain = said(i, head, true) or wish.head
+	if wish.plain == wish.words then
+		wish.plain = nil
+	end
+	for k, t in list do
+		local f = t.info.size or t.info.grow
+		if f and (k < i or k > last or look(t)) then
+			wish.size = { word = t.said, factor = (wish.size and wish.size.factor or 1) * f }
+		end
+	end
+	return wish, i, head
+end
+
+-- is this a yes to something I offered?
+function Talk.agrees(text)
+	local list = split(text)
+	return only(list, SMALL .. " do please") and has(list, "yes", "yeah", "yep", "sure", "ok", "okay", "go", "please", "do", "perfect", "good", "nice", "cool", "great")
+end
+
+local NAMES = { space = "spaceship", warbird = "propeller plane", mech = "robot", text = "sign", drill = "drill", orb = "ball", swarm = "drone" }
+
+-- now = { plan = what is on the table, has = is there a build, base(kind, knob) = usual number, own = { kinds I have a design of } }
+-- order.search is set when a free model has to be looked up: { words = as typed, head = without "with ...", plain = without colours and
+-- sizes, colours = { { word, hex } }, size = { word, factor }, strict = take one only when the whole name fits, my own design is the other way }
 function Talk.read(text, now)
 	now = now or {}
+	-- phones write curly quotes and pictures
+	text = text:gsub("\226\128[\152\153]", "'"):gsub("[\240-\244][\128-\191]+", " "):gsub("\226[\152-\173][\128-\191]", " "):gsub("\239\184\143", "")
 	-- names and writings come out first, as they were typed
 	local quoted = text:match('"([^"]+)"') or text:match("“([^”]+)”")
 	local rest = text:gsub('"[^"]+"', " "):gsub("“[^”]+”", " ")
@@ -6380,7 +6819,7 @@ function Talk.read(text, now)
 		end
 	end
 	-- "something that can fly": the job names the kind
-	if not kind and (not now.has or has(list, "something", "anything", "new", "another")) then
+	if not kind and not (list[1] and ASK[list[1].text]) and (not now.has or has(list, "something", "anything", "new", "another")) then
 		for _, t in list do
 			local hint = Talk.Hints[t.text]
 			if hint and not kind then
@@ -6476,6 +6915,9 @@ function Talk.read(text, now)
 				local cells = nxt.text == "studs" and t.number / 2.5 or t.number
 				note("target", { axis = way, cells = cells })
 				used[i + 1], used[at] = true, true
+				for k = i, at do
+					list[k].measure = true
+				end
 				continue
 			end
 			if nxt.text == "times" or nxt.text == "percent" then
@@ -6513,6 +6955,7 @@ function Talk.read(text, now)
 		end
 		if info.detail then
 			note("detail", tonumber(info.detail))
+			order.step = t.text:find("^more ") and 2 or t.text:find("^less ") and -2 or nil
 			continue
 		end
 		if info.grow then
@@ -6637,6 +7080,43 @@ function Talk.read(text, now)
 			plan.camo, plan.shade = nil, nil
 			order.changed.camo = true
 		end
+	end
+	local bare = {}
+	for _, t in list do
+		if not t.measure then
+			table.insert(bare, t)
+		end
+	end
+	local wish, from, to = wished(bare, now, order.act, changing)
+	if wish and kind and not kindAt and VAGUE[bare[from].text] then
+		wish = nil -- "something that can swim": the job named the kind already
+	end
+	if not wish and order.act == "make" and not (now.own and now.own[kind]) then
+		wish = { words = NAMES[kind] or kind }
+	end
+	if wish and order.act == "make" and now.own and now.own[kind] then
+		-- my own design is meant, unless another word makes something else out of it: a jet ski, a paper plane
+		local other = kindAt ~= nil and list[kindAt].guess
+		for k = from or 1, to or 0 do
+			other = other or bare[k].unknown
+		end
+		wish.strict = other or nil
+		wish = other and wish or nil
+	end
+	if wish then
+		wish.colours = {}
+		for _, hex in order.changed.colours and plan.colours or {} do
+			local name = ""
+			for _, t in list do
+				name = t.info.colour == hex and t.said or name
+			end
+			table.insert(wish.colours, { word = name, hex = hex })
+		end
+		wish.detail = order.changed.detail and plan.detail or nil
+		wish.target = order.changed.target and plan.target or nil
+		wish.title = order.changed.title and plan.title or nil
+		wish.again = has(list, "another", "different", "other", "new") or nil
+		order.search = wish
 	end
 	if not order.act then
 		order.act = (next(order.changed) or changing) and "empty" or "none"
@@ -8050,8 +8530,9 @@ return Ghost
 end
 __modules["Guide"] = function()
 -- Building by hand with help: shows on the plot what goes where, says which block to take, how to turn it, which colour and which
--- settings it needs, and watches what the player does with the game's own tool. It only looks and draws on this phone. It never calls the
--- game and never presses anything.
+-- settings it needs, and watches what the player does with the game's own tool. The plan follows the player: whatever block is in the hand,
+-- its spots light up, and what was placed or painted differently can stay. It only looks and draws on this phone. It never calls the game
+-- and never presses anything.
 local Config = import("Config")
 local Facts = import("Facts")
 local Game = import("Game")
@@ -8071,9 +8552,10 @@ local Guide = {
 	painting = true, setting = true, -- what to go through once the blocks stand
 	onChange = nil, -- fn(job), something on the card changed
 	onDone = nil, -- fn(job)
+	onMove = nil, -- fn(x, z, quarters), the first block went somewhere else: first so many quarter turns, then so many cells to the right and back
 	onLog = nil, -- fn(text)
 }
-local abs, min = math.abs, math.min
+local abs, min, max = math.abs, math.min, math.max
 local round, cellKey = Grid.round, Sculpt.cellKey
 local CELL = Grid.Cell
 local STEPS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
@@ -8163,8 +8645,10 @@ local function rowOf(inst, plot)
 	return { n = World.typeOf(inst), x = rel.X - o[1], y = rel.Y - o[2], z = rel.Z - o[3], r = code and off < 0.02 and code or nil }
 end
 
--- Order -----------------------------------------------------------------------------------------------------------------------------------
+-- What comes next --------------------------------------------------------------------------------------------------------------------------
 local function connect(job)
+	local box = { math.huge, math.huge, -math.huge, -math.huge }
+	job.low, job.box = math.huge, box
 	for i, w in job.todo do
 		w.cells, w.low = Sculpt.cellsOf(w.b), math.huge
 		for _, c in w.cells do
@@ -8172,20 +8656,34 @@ local function connect(job)
 			w.inside = w.inside or job.cells[key] ~= nil
 			job.cells[key] = job.cells[key] or w
 			w.low = min(w.low, c[2])
+			box[1], box[2], box[3], box[4] = min(box[1], c[1]), min(box[2], c[3]), max(box[3], c[1]), max(box[4], c[3])
 		end
+		job.low = min(job.low, w.low)
+		job.byName[w.b.n] = job.byName[w.b.n] or {}
+		table.insert(job.byName[w.b.n], w)
 		if i % 200 == 0 then
 			World.breathe()
 		end
 	end
 	for i, w in job.todo do
-		w.near = {}
-		local seen = { [w] = true }
+		w.near, w.under = {}, {}
+		local seen, below = { [w] = true }, { [w] = true }
 		for _, c in w.cells do
 			for _, s in STEPS do
 				local o = job.cells[cellKey(c[1] + s[1], c[2] + s[2], c[3] + s[3])]
 				if o and not seen[o] then
 					seen[o] = true
 					table.insert(w.near, o)
+				end
+			end
+			for y = c[2] - 1, 0, -1 do
+				local o = job.cells[cellKey(c[1], y, c[3])]
+				if o then
+					if not below[o] then
+						below[o] = true
+						table.insert(w.under, o)
+					end
+					break
 				end
 			end
 		end
@@ -8195,8 +8693,12 @@ local function connect(job)
 	end
 end
 
--- on the ground, or against something that stands: only there the game's tool can put a block
-local function leans(job, w)
+local function placed(w)
+	return w.inst ~= nil or w.skip == true
+end
+
+-- the game's tool puts a block only on the ground or against something that stands
+local function touches(job, w)
 	if w.low <= 0 then
 		return true
 	end
@@ -8215,87 +8717,140 @@ local function leans(job, w)
 	return false
 end
 
--- Layer by layer from below, so a spot is never closed in before its turn and a finger reaches it from above. In a layer the block in the
--- hand stays as long as it is of use, and each spot lies next to the one before.
-local function order(job)
-	local steps, layers, opened, left = {}, {}, {}, 0
-	local function push(w)
-		if not opened[w] and not w.inst and not w.skip then
-			opened[w] = true
-			layers[w.low] = layers[w.low] or {}
-			table.insert(layers[w.low], w)
+-- the fewest taps on the turn buttons until fits(turn) gives something; nil = I don't know a way
+local function taps(job, from, fits)
+	local hit = fits(from)
+	if hit then
+		return {}, hit
+	end
+	local came, line, i = { [from] = false }, { from }, 1
+	while line[i] do
+		for _, key in KEYS do
+			local spin = job.spin[key]
+			local to = spin and Grid.turnOf(Grid.mul(Grid.Turns[spin], Grid.Turns[line[i]]))
+			if to and came[to] == nil then
+				came[to] = { line[i], key }
+				hit = fits(to)
+				if hit then
+					local out = {}
+					while came[to] do
+						table.insert(out, 1, came[to][2])
+						to = came[to][1]
+					end
+					return out, hit
+				end
+				table.insert(line, to)
+			end
 		end
+		i += 1
+	end
+	return nil, nil
+end
+
+-- What to place now. The block in the hand goes on as long as there is any spot for it, in the turn that takes the fewest taps. Only then
+-- another type comes next. nil = all done
+local function choose(job)
+	local wrong = job.wrong
+	if wrong and wrong.bad and not placed(wrong) then
+		return { phase = "place", n = wrong.b.n, r = wrong.b.r, list = { wrong }, red = true }
+	end
+	job.wrong = nil
+	local leans, list, closed, red, lone = {}, {}, nil, nil, nil
+	for _, w in job.todo do
+		leans[w] = not placed(w) and touches(job, w) or nil
 	end
 	for _, w in job.todo do
-		w.loose = nil
-		if not w.inst and not w.skip then
-			left += 1
-			if leans(job, w) then
-				push(w)
-			end
-		end
-	end
-	local key, name, from = nil, nil, nil
-	while left > 0 do
-		local low = math.huge
-		for layer, list in layers do
-			if layer < low and #list > 0 then
-				low = layer
-			end
-		end
-		if low == math.huge then
-			-- a part that hangs on nothing: begins with its lowest block
-			local first = nil
-			for _, w in job.todo do
-				if not opened[w] and not w.inst and not w.skip and (not first or w.low < first.low) then
-					first = w
-				end
-			end
-			if not first then
-				break
-			end
-			first.loose = true
-			push(first)
+		if placed(w) then
 			continue
-		end
-		local list = layers[low]
-		local count, best, most = {}, nil, -1
-		for _, w in list do
-			count[w.key] = (count[w.key] or 0) + 1
-		end
-		for _, w in list do
-			local score = count[w.key] + (w.key == key and 1e6 or w.b.n == name and 1e4 or 0)
-			if score > most then
-				best, most = w, score
+		elseif w.bad then
+			red = red or w
+		elseif not leans[w] then
+			lone = lone and lone.low <= w.low and lone or w
+		else
+			-- what belongs below comes first, so a finger reaches every spot from above. What has nothing to hold on to yet can't be waited for
+			local free = true
+			for _, o in w.under do
+				free = free and not leans[o]
+			end
+			if free then
+				table.insert(list, w)
+			else
+				closed = closed and closed.low <= w.low and closed or w
 			end
 		end
-		key, name = best.key, best.b.n
-		local step = { phase = "place", n = name, r = best.b.r, list = {} }
-		while #step.list < Guide.spots do
-			local at, far = nil, math.huge
-			for i, w in list do
-				if w.key == key then
-					local b = w.b
-					local d = from and abs(b.x - from.x) + abs(b.y - from.y) + abs(b.z - from.z) or i
-					if d < far then
-						at, far = i, d
-					end
-				end
-			end
-			if not at then
-				break
-			end
-			local w = table.remove(list, at)
-			table.insert(step.list, w)
-			from, left = w.b, left - 1
-			for _, o in w.near do
-				push(o)
-			end
-		end
-		table.insert(steps, step)
-		World.breathe()
 	end
-	return steps
+	local loose = false
+	if #list == 0 then
+		if not closed and red then
+			return { phase = "place", n = red.b.n, r = red.b.r, list = { red }, red = true }
+		end
+		list, loose = { closed or lone }, not closed
+	end
+	if #list == 0 then
+		return nil
+	end
+	local spots, many = {}, {}
+	for _, w in list do
+		local n = w.b.n
+		spots[n] = spots[n] or {}
+		spots[n][w.key] = spots[n][w.key] or {}
+		table.insert(spots[n][w.key], w)
+		many[n] = (many[n] or 0) + 1
+	end
+	local have, last = job.hand, job.now and job.now.phase == "place" and job.now or nil
+	local n = have and many[have.n] and have.n or last and not have and many[last.n] and last.n or nil
+	if not n then
+		-- A type that is nearly used up doesn't need another trip to the menu later, and one that fits the turn the hand is in needs no taps
+		local best = nil
+		for name, c in many do
+			local rest = 0
+			for _, w in job.byName[name] do
+				rest += placed(w) and 0 or 1
+			end
+			local way = job.turn and taps(job, job.turn, function(turn)
+				return spots[name][kindOf({ n = name, r = turn })]
+			end)
+			local score = 10 * c / rest - (way and #way or 2) + c / 100
+			if not best or score > best or score == best and name < n then
+				n, best = name, score
+			end
+		end
+	end
+	local groups, step = spots[n], { phase = "place", n = n, loose = loose }
+	local key
+	if have and have.n == n and have.r then
+		step.taps, key = taps(job, have.r, function(turn)
+			local k = kindOf({ n = n, r = turn })
+			return groups[k] and k
+		end)
+	end
+	if not key and last and groups[last.key] then
+		key = last.key
+	end
+	for k, list in key and {} or groups do
+		if not key or #list > #groups[key] or #list == #groups[key] and k < key then
+			key = k
+		end
+	end
+	-- each spot next to the one before, beginning where the last block went
+	local rest, from = groups[key], job.last
+	step.key, step.list = key, {}
+	while #step.list < Guide.spots and #rest > 0 do
+		local at, far = 1, math.huge
+		for i, w in rest do
+			local b = w.b
+			local d = from and abs(b.x - from.x) + abs(b.y - from.y) + abs(b.z - from.z) or w.low * 1e3 + i
+			if d < far then
+				at, far = i, d
+			end
+		end
+		from = rest[at].b
+		table.insert(step.list, rest[at])
+		rest[at] = rest[#rest]
+		rest[#rest] = nil
+	end
+	step.r = step.list[1].b.r
+	return step
 end
 
 -- Painting and settings -------------------------------------------------------------------------------------------------------------------
@@ -8307,7 +8862,7 @@ local function mainPart(w)
 end
 local function painted(w)
 	local part = mainPart(w)
-	local c, t = w.colour or w.b.c, w.b.t
+	local c, t = w.colour or w.b.c, w.material or w.b.t
 	return not part or (not c or apart(World.hex(part.Color), c) <= NEAR) and (not t or part.Material.Name == t)
 end
 -- closed in on all sides: nobody sees its colour, and no finger gets there
@@ -8368,9 +8923,12 @@ local function paints(job)
 			home = { c = g.c, t = g.t, list = {} }
 			table.insert(kept, home)
 		end
+		local own = job.own[tostring(home.c) .. tostring(home.t)]
 		for _, w in g.list do
-			w.colour = home.c
+			w.colour, w.material = own and own.c or home.c, own and own.t or home.t
 			if not painted(w) then
+				local part = mainPart(w)
+				w.had = { World.hex(part.Color), part.Material.Name }
 				table.insert(home.list, w)
 			end
 		end
@@ -8382,10 +8940,52 @@ local function paints(job)
 			return a.low == b.low and a.i < b.i or a.low < b.low
 		end)
 		chunks(steps, k.list, 2 * Guide.spots, function()
-			return { phase = "paint", c = k.c, t = k.t }
+			return { phase = "paint", c = k.c, t = k.t, own = job.own[tostring(k.c) .. tostring(k.t)] or {} }
 		end)
 	end
 	return steps
+end
+-- The game may not have my exact colour, or the player likes another one better: what two marked blocks were painted with is taken for all
+-- that should look alike
+local function adopt(job, step)
+	local function most(at, wanted, off)
+		local count = {}
+		for _, w in step.list do
+			local part = w.inst and mainPart(w)
+			if part and w.had then
+				local now = at == 1 and World.hex(part.Color) or part.Material.Name
+				if now ~= w.had[at] and off(now, wanted) then
+					count[now] = (count[now] or 0) + 1
+					if count[now] >= min(2, #step.list) then
+						return now
+					end
+				end
+			end
+		end
+		return nil
+	end
+	local c = step.c and most(1, step.own.c or step.c, function(a, b)
+		return apart(a, b) > NEAR
+	end)
+	local m = step.t and most(2, step.own.t or step.t, function(a, b)
+		return a ~= b
+	end)
+	if not c and not m then
+		return
+	end
+	local id = tostring(step.c) .. tostring(step.t)
+	local own = job.own[id] or {}
+	own.c, own.t = c or own.c, m or own.t
+	job.own[id] = own
+	for _, s in job.steps do
+		if s.c == step.c and s.t == step.t then
+			s.own = own
+			for _, w in s.list do
+				w.colour, w.material = own.c or w.colour, own.t or w.material
+			end
+		end
+	end
+	log("You painted it your way, so I take that for all of these")
 end
 
 local function equal(a, b)
@@ -8428,7 +9028,7 @@ end
 local function settings(job)
 	local groups, byText = {}, {}
 	for i, w in job.todo do
-		if w.inst and w.b.s and not w.usual then
+		if w.inst and w.b.s and not w.usual and World.typeOf(w.inst) == w.b.n then
 			local list = open(w)
 			if #list > 0 then
 				local id = w.b.n .. told(list)
@@ -8457,9 +9057,7 @@ end
 
 local SKIP = { place = "skip", paint = "plain", set = "usual" }
 local DONE = {
-	place = function(w)
-		return w.inst ~= nil or w.skip == true
-	end,
+	place = placed,
 	paint = function(w)
 		return w.plain == true or not w.inst or painted(w)
 	end,
@@ -8475,28 +9073,94 @@ local function left(step)
 	return n
 end
 
--- to the next thing that isn't done, through all the phases
+local function enter(job, phase)
+	job.phase, job.at, job.now, job.steps = phase, 1, nil, {}
+	job.steps = phase == "paint" and Guide.painting and paints(job) or phase == "set" and Guide.setting and settings(job) or {}
+end
+
+-- job.now = what to do next, through all the phases
 local function advance(job)
+	if job.from then
+		-- something that was skipped is taken up again
+		local phase = job.from
+		job.from = nil
+		enter(job, phase)
+	end
 	while job.phase ~= "done" do
-		local step = job.steps[job.at]
-		if step then
-			if left(step) > 0 then
+		if job.phase == "place" then
+			job.now = choose(job)
+			if job.now then
+				return
+			end
+			enter(job, "paint")
+			continue
+		end
+		job.now = job.steps[job.at]
+		if job.now then
+			if job.phase == "paint" then
+				adopt(job, job.now)
+			end
+			if left(job.now) > 0 then
 				return
 			end
 			job.at += 1
-		elseif job.phase == "place" then
-			job.phase, job.at, job.steps = "paint", 1, Guide.painting and paints(job) or {}
 		elseif job.phase == "paint" then
-			job.phase, job.at, job.steps = "set", 1, Guide.setting and settings(job) or {}
+			enter(job, "set")
 		else
 			job.phase = "done"
 		end
-		job.dirty = true
 	end
 end
 
 -- Watching the plot -----------------------------------------------------------------------------------------------------------------------
-local function match(job, inst, s)
+-- The first block went somewhere else: how the whole build has to turn and move so that it is right there. The shortest way counts, but
+-- not onto blocks that stand there already, if there is another way
+local function shift(job, row)
+	local rx, rz = World.limits(job.plot)
+	local ways, box = {}, job.box
+	for q = 0, 3 do
+		local m = Grid.Turns[Grid.Quarter[q]]
+		local ax, _, az = Grid.apply(m, box[1], 0, box[2])
+		local bx, _, bz = Grid.apply(m, box[3], 0, box[4])
+		for _, w in job.byName[row.n] or {} do
+			if w.low == job.low and abs(row.y - w.b.y) < 0.05 then
+				local px, _, pz = Grid.apply(m, w.b.x, 0, w.b.z)
+				local x, z = (row.x - px) / CELL, (row.z - pz) / CELL
+				local cx, cz = round(x), round(z)
+				if abs(x - cx) < 0.02 and abs(z - cz) < 0.02 and min(ax, bx) + cx >= -rx and max(ax, bx) + cx <= rx and min(az, bz) + cz >= -rz and max(az, bz) + cz <= rz
+					and sameLook(row.n, Grid.turnOf(Grid.mul(m, Grid.Turns[w.b.r])), row.r) then
+					table.insert(ways, { cx, cz, q, far = (q == 0 and 0 or 1e3) + abs(cx) + abs(cz) })
+				end
+			end
+		end
+	end
+	table.sort(ways, function(a, b)
+		if a.far ~= b.far then
+			return a.far < b.far
+		end
+		return a[3] * 1e6 + a[1] * 1e3 + a[2] < b[3] * 1e6 + b[1] * 1e3 + b[2]
+	end)
+	for i = 1, next(job.other) and min(#ways, 60) or 0 do
+		local way, hit = ways[i], false
+		local m = Grid.Turns[Grid.Quarter[way[3]]]
+		for _, w in job.todo do
+			for _, c in w.cells do
+				local x, y, z = Grid.apply(m, c[1], c[2], c[3])
+				hit = hit or job.other[cellKey(round(x) + way[1], round(y), round(z) + way[2])] ~= nil
+			end
+			if hit then
+				break
+			end
+		end
+		if not hit then
+			return way
+		end
+		World.breathe()
+	end
+	return ways[1]
+end
+
+local function match(job, inst, s, first)
 	if not (World.isBlock(inst) or World.shaped(inst)) then
 		return
 	end
@@ -8511,6 +9175,8 @@ local function match(job, inst, s)
 			end
 			w.inst, s.w, s.bad = inst, w, nil
 			job.standing += 1
+			job.last = w.b
+			job.wrong = nil -- who just goes on gets asked about a red one again at the end
 			job.dirty = true
 			return
 		end
@@ -8519,6 +9185,12 @@ local function match(job, inst, s)
 	if s.tries < 3 or s.cells then
 		return
 	end
+	if not first and job.standing == 0 and row.r and Guide.onMove then
+		job.shift = shift(job, row)
+		if job.shift then
+			return
+		end
+	end
 	s.cells = {}
 	for _, c in row.r and Sculpt.cellsOf(row) or {} do
 		local key = cellKey(c[1], c[2], c[3])
@@ -8526,10 +9198,18 @@ local function match(job, inst, s)
 		job.other[key] = true
 		table.insert(s.cells, key)
 		if w and not w.inst and not w.bad and not s.bad then
-			s.bad, w.bad = w, { n = row.n, turn = row.n == w.b.n and not sameLook(row.n, w.b.r, row.r) }
+			s.bad, w.bad = w, { n = row.n, inst = inst, turn = row.n == w.b.n and place(row) == place(w.b) }
 			job.dirty = true
+			job.inWay += first and 1 or 0
 		end
 	end
+	if first or not row.r then
+		return
+	elseif not s.bad then
+		-- beside the plan
+		s.bad = { b = row, i = "+" .. place(row), bad = { n = row.n, inst = inst, stray = true } }
+	end
+	job.wrong, job.dirty = s.bad, true
 end
 
 local function watch(job, first)
@@ -8585,14 +9265,14 @@ local function watch(job, first)
 		end
 		if not s.w and s.tries < 8 then
 			s.tries += 1
-			match(job, inst, s)
+			match(job, inst, s, first)
 		end
 		if i % 60 == 0 then
 			World.breathe()
 		end
 	end
 	if gone and not first then
-		job.phase, job.at, job.steps = "place", 1, order(job)
+		enter(job, "place")
 	end
 end
 
@@ -8635,54 +9315,33 @@ local function buttons(job)
 	end
 end
 
+-- true = another block or another turn than before
 local function feel(job)
 	local have, before = inHand(job), job.hand
 	job.hand = have
+	job.turn = have and have.r or job.turn -- the game keeps it for the next block
 	job.sawHand = job.sawHand or have ~= nil
-	if have and before and have.n == before.n and have.r and before.r and have.r ~= before.r then
+	if have and before and have.n == before.n and have.r == before.r then
+		if #job.taps > 6 then
+			table.clear(job.taps)
+		end
+		return false
+	elseif have and before and have.n == before.n and have.r and before.r then
 		local spin = Grid.turnOf(Grid.mul(Grid.Turns[have.r], Grid.transpose(Grid.Turns[before.r])))
 		local m = Grid.Turns[spin]
-		local taps = job.taps
-		if #taps == 0 and not job.heard then
-			taps = { job.told } -- no buttons to listen to: it was the one I named
+		local heard = job.taps
+		if #heard == 0 and not job.heard then
+			heard = { job.told } -- no buttons to listen to: it was the one I named
 		end
 		-- a single quarter turn: that is what this button does
-		if #taps == 1 and abs(m[1] + m[5] + m[9] - 1) < 0.01 then
-			job.spin[taps[1]] = spin
+		if #heard == 1 and abs(m[1] + m[5] + m[9] - 1) < 0.01 then
+			job.spin[heard[1]] = spin
 		end
-		table.clear(job.taps)
-	elseif not have or not before or have.n ~= before.n or #job.taps > 6 then
-		table.clear(job.taps)
 	end
+	table.clear(job.taps)
+	return have ~= before
 end
 
--- the fewest taps that turn the block in the hand the right way; nil = I don't know a way
-local function taps(job, n, from, want)
-	if sameLook(n, from, want) then
-		return {}
-	end
-	local came, line, i = { [from] = false }, { from }, 1
-	while line[i] do
-		for _, key in KEYS do
-			local spin = job.spin[key]
-			local to = spin and Grid.turnOf(Grid.mul(Grid.Turns[spin], Grid.Turns[line[i]]))
-			if to and came[to] == nil then
-				came[to] = { line[i], key }
-				if sameLook(n, to, want) then
-					local out = {}
-					while came[to] do
-						table.insert(out, 1, came[to][2])
-						to = came[to][1]
-					end
-					return out
-				end
-				table.insert(line, to)
-			end
-		end
-		i += 1
-	end
-	return nil
-end
 local function tapText(list)
 	local out, i = {}, 1
 	while i <= #list do
@@ -8708,14 +9367,19 @@ local function colourName(c)
 	return best
 end
 
--- what to do now: { title, what, how, part = how much is done, 0 to 1, colour }
+-- Skip leaves out the yellow spot. Who holds something else, or nothing, doesn't want that type at all
+local function leavesType(job)
+	return job.sawHand and not (job.hand and job.hand.n == job.now.n)
+end
+
+-- what to do now: { title, what, how, part = how much is done, 0 to 1, colour, skip = text of the Skip button }
 function Guide.card()
 	local job = Guide.job
 	if not job then
 		return nil
 	end
 	local part = job.total > 0 and job.standing / job.total or 1
-	local step = job.steps[job.at]
+	local step = job.now
 	if job.phase == "done" then
 		return { title = "Finished", what = string.format("%d of %d blocks stand", job.standing, job.total), how = job.skipped > 0 and job.skipped .. " things were skipped. Press Guide me again to go through them." or "Everything is right. Have fun with it!", part = part }
 	elseif job.away then
@@ -8723,47 +9387,46 @@ function Guide.card()
 	elseif not step then
 		return { title = "One moment", what = "I look at your plot", how = "", part = part }
 	end
-	local n = left(step)
 	if step.phase == "place" then
-		local bad, loose = nil, nil
-		for _, w in step.list do
-			if not DONE.place(w) then
-				bad = bad or w.bad
-				loose = loose or w.loose
-			end
+		local n, have, first = 0, job.hand, step.list[1]
+		for _, w in job.byName[step.n] or {} do
+			n += placed(w) and 0 or 1
 		end
-		local card = {
-			title = string.format("Block %d of %d, step %d of %d", min(job.standing + 1, job.total), job.total, job.at, #job.steps), part = part,
-			what = string.format("%d x %s (%s)", n, shown(step.n), Facts.blocks[step.n].category),
-		}
-		local have = job.hand
+		local card = { title = string.format("Block %d of %d", min(job.standing + 1, job.total), job.total), part = part, what = string.format("%d x %s (%s)", n, shown(step.n), Facts.blocks[step.n].category), skip = leavesType(job) and "Skip all" or "Skip" }
 		job.told = nil
-		if bad then
-			card.how = bad.turn and "The red one is turned the wrong way. Take it away and put it there again." or bad.n == step.n and "The red one sits beside its spot. Take it away and put it on the marked one." or string.format("There is a %s where a %s belongs (red). Take it away first.", shown(bad.n), shown(step.n))
+		if step.red then
+			local bad = first.bad or {}
+			card.what, card.skip = "Look at the red one", "Keep it"
+			card.how = (bad.stray and "It isn't part of the plan." or bad.turn and "It is turned another way." or bad.n == step.n and "It sits beside its spot." or string.format("It is a %s, and a %s belongs there.", shown(bad.n), shown(step.n))) .. " Press Keep it if you like it so, take it away, or just go on."
 		elseif not have then
 			card.how = job.sawHand and "Take it in the game's build menu, then put it on the green spots." or "Take it in the game's build menu, turn it like the yellow one and put it on the green spots."
 		elseif have.n ~= step.n then
-			card.how = string.format("You hold %s. Take %s in the build menu.", shown(have.n), shown(step.n))
+			card.how = string.format("There is no spot for your %s right now. Take %s in the build menu.", shown(have.n), shown(step.n))
+		elseif not step.taps then
+			card.how = "Turn it until it looks like the yellow one."
+		elseif #step.taps > 0 then
+			job.told = step.taps[1]
+			card.how = tapText(step.taps)
+		elseif step.loose then
+			card.how = "That fits, but nothing is next to its spot. Build a helper block to reach it and take that away later."
+		elseif first.inside then
+			card.how = "That fits! The yellow spot reaches into another block. Press Skip if the game doesn't let you."
 		else
-			local list = have.r and taps(job, step.n, have.r, step.r)
-			if not list then
-				card.how = "Turn it until it looks like the yellow one."
-			elseif #list > 0 then
-				job.told = list[1]
-				card.how = tapText(list)
-			elseif loose then
-				card.how = "Turned right, but nothing is next to its spot. Build a helper block to reach it and take that away later."
-			else
-				card.how = job.first and job.first.inside and "Turned right! The yellow spot reaches into another block. Press Skip if the game doesn't let you." or "Turned right! Put it on the green spots, the yellow one first."
-			end
+			card.how = "That fits! Put it on the green spots, the yellow one first."
 		end
 		return card
-	elseif step.phase == "paint" then
-		local c = step.c
+	end
+	local n = left(step)
+	if step.phase == "paint" then
+		local c, m, colours = step.own.c or step.c, step.own.t or step.t, 0
+		for _, w in step.list do
+			local part = w.inst and not w.plain and mainPart(w)
+			colours += part and c and apart(World.hex(part.Color), c) > NEAR and 1 or 0
+		end
 		return {
 			title = string.format("Painting, step %d of %d, %d left", job.at, #job.steps, n), part = part, colour = c,
-			what = (c and string.format("%s (%d, %d, %d)", colourName(c), c // 65536, c // 256 % 256, c % 256) or "any colour") .. (step.t and ", " .. step.t or ""),
-			how = "Pick that in the game's paint tool and tap the marked blocks.",
+			what = (c and string.format("%s (%d, %d, %d)", colourName(c), c // 65536, c // 256 % 256, c % 256) or "any colour") .. (m and ", " .. m or ""),
+			how = colours == 0 and m and "The colour is right. Now pick the material " .. m .. " and tap the marked blocks." or next(step.own) and "That is your own choice now. Paint the other marked blocks like that too." or "Pick that in the game's paint tool and tap the marked blocks. If you paint two of them in another colour, I take yours for all.",
 		}
 	end
 	return {
@@ -8792,10 +9455,26 @@ local function mark(anchor, b, colour, top, grow)
 	a.Parent = anchor.Parent
 end
 
+-- what the marks show, to draw them again only when that is something else
+local function sight(job)
+	local step, out = job.now, { job.phase, tostring(job.away) }
+	for _, w in step and not job.away and step.list or {} do
+		if not DONE[step.phase](w) then
+			table.insert(out, w.i .. (w.bad and "!" or ""))
+		end
+	end
+	return table.concat(out, " ")
+end
+
 local function draw(job)
+	local now = sight(job)
+	if now == job.drawn then
+		return
+	end
+	job.drawn = now
 	clear()
-	local step = job.steps[job.at]
-	if not step or job.away or job.phase == "done" then
+	local step = job.now
+	if not step or job.away then
 		return
 	end
 	local mine = Instance.new("Folder")
@@ -8807,37 +9486,31 @@ local function draw(job)
 	anchor.Size, anchor.CFrame = Vector3.new(0.1, 0.1, 0.1), job.plot.frame
 	anchor.Parent = mine
 	mine.Parent = workspace
-	local list, first = {}, nil
+	local base, first = Ghost.frame(job.plot, 0, 0, 0, 0), true
 	for _, w in step.list do
-		if not DONE[step.phase](w) then
-			table.insert(list, w)
-			w.ready = step.phase ~= "place" or leans(job, w)
-			first = first or w.ready and w
-		end
-	end
-	first = first or list[1]
-	job.first = first
-	local base = Ghost.frame(job.plot, 0, 0, 0, 0)
-	for _, w in list do
-		if step.phase ~= "place" then
-			mark(anchor, w.b, w == first and FIRST or SPOT, w == first, 0.14)
+		if DONE[step.phase](w) then
 			continue
 		end
-		if w.bad then
-			mark(anchor, w.b, WRONG, true, 0.2)
-		elseif w == first then
-			mark(anchor, w.b, FIRST, true, 0.1)
+		if step.phase ~= "place" then
+			mark(anchor, w.b, first and FIRST or SPOT, first, 0.14)
+		else
+			if w.bad then
+				mark(anchor, w.b, WRONG, true, 0.2)
+			elseif first then
+				mark(anchor, w.b, FIRST, true, 0.1)
+			end
+			local pieces = Look.of(w.b)
+			for _, p in pieces do
+				p.c, p.t, p.a = first and FIRST or SPOT, "SmoothPlastic", 0
+			end
+			Look.draw(mine, pieces, base, { fade = first and 0.25 or 0.45, stopped = function()
+				return folder ~= mine
+			end })
+			if folder ~= mine then
+				return
+			end
 		end
-		local pieces = Look.of(w.b)
-		for _, p in pieces do
-			p.c, p.t, p.a = w == first and FIRST or SPOT, "SmoothPlastic", 0
-		end
-		Look.draw(mine, pieces, base, { fade = w == first and 0.25 or w.ready and 0.4 or 0.75, stopped = function()
-			return folder ~= mine
-		end })
-		if folder ~= mine then
-			return
-		end
+		first = false
 	end
 end
 
@@ -8854,64 +9527,38 @@ function Guide.stop()
 	end
 end
 
--- bp = the build where it goes on the plot; draft = whose it is. Takes a moment, then goes on by itself until all is done or stopped
-function Guide.start(bp, plot, draft)
-	Guide.stop()
-	local job = {
-		plot = plot, draft = draft, my = World.mine(), todo = {}, wanted = {}, cells = {}, seen = {}, other = {}, odd = 0, standing = 0, total = 0, again = 0, skipped = 0,
-		phase = "place", steps = {}, at = 1, spin = {}, taps = {}, links = {}, dirty = true,
-	}
-	for i, b in bp.blocks do
-		if byHand(b) then
-			local w = { b = b, i = i, key = kindOf(b) }
-			local id = place(b)
-			job.wanted[id] = job.wanted[id] or {}
-			table.insert(job.wanted[id], w)
-			table.insert(job.todo, w)
-		else
-			job.odd += 1
-		end
-		if i % 100 == 0 then
-			World.breathe()
-		end
-	end
-	job.total = #job.todo
-	connect(job)
-	watch(job, true)
-	job.before = job.standing
-	job.steps = order(job)
-	job.count = #job.steps
-	Guide.job = job
-	buttons(job)
+-- looks and draws again and again until all is done or the guide is stopped
+local function go(job)
 	task.spawn(function()
-		local turn, was = 0, nil
+		local turn = 0
 		while Guide.job == job do
 			local ok, why = pcall(function()
 				if job.fresh or turn % 4 == 0 then
 					job.fresh = false
 					watch(job)
 				end
-				feel(job)
-				advance(job)
+				if job.shift then
+					return
+				end
+				-- paint and settings have to be looked at again and again, blocks tell by themselves when they come
+				if feel(job) or job.dirty or job.phase == "paint" or job.phase == "set" and turn % 4 == 0 then
+					job.dirty = false
+					advance(job)
+					draw(job)
+				end
 			end)
 			if Guide.job ~= job then
+				return
+			elseif job.shift then
+				Guide.stop()
+				Guide.onMove(job.shift[1], job.shift[2], job.shift[3])
 				return
 			elseif not ok and why ~= job.trouble then
 				job.trouble = why
 				log("The guide stumbled: %s", tostring(why))
 			end
-			if job.dirty then
-				job.dirty = false
-				draw(job)
-			end
-			local step = job.steps[job.at]
-			if step ~= was then
-				if was and was.phase == "place" and left(was) == 0 then
-					log("%d x %s done, %d of %d blocks stand", #was.list, shown(was.n), job.standing, job.total)
-				end
-				was = step
-			end
 			if job.phase == "done" then
+				job.skipped = 0
 				for _, w in job.todo do
 					job.skipped += (w.skip or w.plain or w.usual) and 1 or 0
 				end
@@ -8931,42 +9578,97 @@ function Guide.start(bp, plot, draft)
 			task.wait(0.12)
 		end
 	end)
+end
+
+-- bp = the build where it goes on the plot; draft = whose it is. Takes a moment, then goes on by itself until all is done or stopped
+function Guide.start(bp, plot, draft)
+	Guide.stop()
+	local job = {
+		plot = plot, draft = draft, my = World.mine(), todo = {}, byName = {}, wanted = {}, cells = {}, seen = {}, other = {}, odd = 0, standing = 0, total = 0, again = 0,
+		phase = "place", steps = {}, at = 1, now = nil, -- what to do now: { phase, list, ... }
+		wrong = nil, inWay = 0, -- the block that was just put into a wrong place, and how many were there before
+		own = {}, skips = {}, skipped = 0, spin = {}, taps = {}, links = {}, dirty = true,
+	}
+	for i, b in bp.blocks do
+		if byHand(b) then
+			local w = { b = b, i = i, key = kindOf(b) }
+			local id = place(b)
+			job.wanted[id] = job.wanted[id] or {}
+			table.insert(job.wanted[id], w)
+			table.insert(job.todo, w)
+		else
+			job.odd += 1
+		end
+		if i % 100 == 0 then
+			World.breathe()
+		end
+	end
+	job.total = #job.todo
+	connect(job)
+	watch(job, true)
+	job.before = job.standing
+	Guide.job = job
+	buttons(job)
+	feel(job)
+	advance(job)
+	go(job)
 	return job
 end
 
--- leaves out what is left of this step
+-- leaves out what the card asks for; a red block stays as it is and counts as the one that belongs there
 function Guide.next()
 	local job = Guide.job
-	local step = job and job.steps[job.at]
+	local step = job and job.now
 	if not step then
 		return false
 	end
-	for _, w in step.list do
-		if not DONE[step.phase](w) then
+	job.dirty = true
+	if step.red then
+		local w = step.list[1]
+		local bad = w.bad
+		job.wrong = nil
+		if bad and not bad.stray then
+			w.bad, w.inst = nil, bad.inst
+			local s = job.seen[bad.inst]
+			if s then
+				s.w, s.bad = w, nil
+			end
+			job.standing += 1
+			job.last = w.b
+		end
+		return true
+	end
+	local out = {}
+	for i, w in step.phase == "place" and leavesType(job) and job.byName[step.n] or step.list do
+		if not DONE[step.phase](w) and (step.phase ~= "place" or i == 1 or leavesType(job)) then
 			w[SKIP[step.phase]] = true
+			table.insert(out, w)
 		end
 	end
-	job.dirty = true
+	if #out > 1 and step.phase == "place" then
+		log("Left out %d x %s. Go back brings them back.", #out, shown(step.n))
+	end
+	if #out > 0 then
+		table.insert(job.skips, { phase = step.phase, list = out })
+	end
 	return true
 end
 
--- back to the last step where something was left out
+-- takes up again what was skipped last
 function Guide.back()
 	local job = Guide.job
-	for i = job and job.at - 1 or 0, 1, -1 do
-		local step, found = job.steps[i], false
-		for _, w in step.list do
-			if w[SKIP[step.phase]] then
-				w[SKIP[step.phase]] = nil
-				found = true
-			end
-		end
-		if found then
-			job.at, job.dirty = i, true
-			return true
-		end
+	local last = job and table.remove(job.skips)
+	if not last then
+		return false
 	end
-	return false
+	for _, w in last.list do
+		w[SKIP[last.phase]] = nil
+	end
+	job.from, job.dirty = last.phase, true
+	if job.phase == "done" then
+		go(job)
+	end
+	return true
 end
 
 -- what I could see of the game's build tool, for the report
@@ -8979,7 +9681,7 @@ function Guide.report()
 	for _, key in KEYS do
 		table.insert(spins, key .. "=" .. tostring(job.spin[key]))
 	end
-	return string.format("%s, step %d of %d, %d of %d blocks stand, %d can't be done by hand, block in the hand %s, turn buttons %s, turns %s", job.phase, job.at, #job.steps, job.standing, job.total, job.odd, job.sawHand and "seen" or "not seen", job.heard and "found" or "not found", table.concat(spins, " "))
+	return string.format("%s, %d of %d blocks stand, %d can't be done by hand, block in the hand %s, turn buttons %s, turns %s", job.phase, job.standing, job.total, job.odd, job.sawHand and "seen" or "not seen", job.heard and "found" or "not found", table.concat(spins, " "))
 end
 
 -- how many of what a build takes, most first: { { shown name, count, category }, ... }
@@ -9373,6 +10075,2481 @@ end
 
 return Library
 end
+__modules["Models"] = function()
+-- Anything that can be typed. My own designs know some words; for everything else the free Roblox models are searched, the best one
+-- is loaded and turned into blocks. Only the typed words leave the phone. Scripts inside a model are thrown away unread.
+local Check = import("Check")
+local Config = import("Config")
+local Facts = import("Facts")
+local Grid = import("Grid")
+local Paint = import("Paint")
+local Sculpt = import("Sculpt")
+
+local Models = { words = nil, list = {}, at = 0, sources = {} }
+local Own = Config.Models
+local floor, ceil, abs, max, min, sqrt = math.floor, math.ceil, math.abs, math.max, math.min, math.sqrt
+local band, bor, lshift = bit32.band, bit32.bor, bit32.lshift
+local readu8, readu32, writeu8 = buffer.readu8, buffer.readu32, buffer.writeu8
+local round, cellKey = Grid.round, Sculpt.cellKey
+local FULL = 0xFFFFFFFF
+local STEP = { { -1, 0, 0 }, { 1, 0, 0 }, { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 } }
+local OPPOSITE = { 2, 1, 4, 3, 6, 5 }
+
+-- Looks ----------------------------------------------------------------------------------------------------------------------------------------
+-- the game takes 14 materials (Facts.Materials); what else a model can have gets the closest one, the rest becomes smooth plastic
+local MATERIAL = {
+	Wood = "Wood", WoodPlanks = "WoodPlanks", Metal = "Metal", CorrodedMetal = "Metal", DiamondPlate = "DiamondPlate", Foil = "Foil", Neon = "Neon", Ice = "Ice", Glacier = "Ice", Rubber = "Rubber",
+	Fabric = "Fabric", Carpet = "Fabric", Grass = "Fabric", LeafyGrass = "Fabric", Leather = "Leather", Slate = "Slate", Cobblestone = "Slate", Brick = "Slate", Granite = "Slate", Rock = "Slate", Basalt = "Slate",
+	Limestone = "Slate", Pavement = "Slate", Pebble = "Slate", Asphalt = "Slate", Concrete = "Slate", CrackedLava = "Slate", RoofShingles = "Slate", ClayRoofTiles = "Slate",
+}
+-- Pictures wrapped around a mesh can't be read. When such a mesh is plain grey underneath, its name says what colour it should have.
+local NATURE = {}
+for hex, list in {
+	[0xF2C230] = "banana lemon duck sun bee corn cheese sponge taxi star chick", [0x3F7D35] = "leaf leaves tree bush grass plant cactus frog pickle hedge pine crocodile alligator dinosaur dino trex", [0x75502F] = "wood trunk log bark barrel crate table chair bench door fence bed",
+	[0x86867F] = "stone rock castle wall tower statue dungeon knight sword axe elephant rhino", [0x5E6F7D] = "shark whale dolphin robot mech", [0x8A3B2A] = "roof brick", [0x2F6FB0] = "water sea ocean fish", [0x7A2E22] = "dragon demon devil",
+	[0xC4281C] = "apple strawberry cherry tomato ketchup lava blood heart crab lobster firetruck", [0xE0761E] = "orange pumpkin carrot fox tiger flame fire", [0xA9713B] = "dog cat lion bear horse deer monkey gorilla camel cookie bread burger donut", [0xF0A3B5] = "pig flamingo cupcake brain",
+	[0xF0F0EA] = "cow sheep ghost snow snowman skeleton skull bone egg chicken bunny rabbit panda penguin cloud toilet sheet", [0xE2B24A] = "gold golden crown treasure coin trophy pizza",
+} do
+	for word in list:gmatch("%S+") do
+		NATURE[word] = hex
+	end
+end
+local function natural(...)
+	for _, text in { ... } do
+		for word in string.lower(text):gmatch("%a+") do
+			local hex = NATURE[word] or NATURE[word:gsub("s$", "")]
+			if hex then
+				return hex
+			end
+		end
+	end
+	return nil
+end
+local function channels(c)
+	return c // 65536, c // 256 % 256, c % 256
+end
+-- grey or white: what is under a picture most of the time
+local function pale(c)
+	local r, g, b = channels(c)
+	return max(r, g, b) - min(r, g, b) < 22 and max(r, g, b) > 110
+end
+
+-- The model in numbers ----------------------------------------------------------------------------------------------------------------------------
+-- A solid: { shape, m = rows of its turn, x, y, z = middle, sx, sy, sz = size in studs, c = colour, t = material, glass, name, ray }.
+-- shape: box, wedge, corner, tube (along its own x), ball, mesh. ray(from, way) = how far away a mesh is, felt from there.
+local SCRIPTS = { Script = true, LocalScript = true, ModuleScript = true, CoreScript = true }
+local MESHES = { MeshPart = true, UnionOperation = true, IntersectOperation = true, PartOperation = true }
+
+-- runs something that may never come back
+local function within(seconds, fn)
+	local out
+	task.spawn(function()
+		out = table.pack(pcall(fn))
+	end)
+	local waited = 0
+	while not out and waited < seconds do
+		waited += task.wait(0.05)
+	end
+	if not out then
+		return false, "no answer"
+	end
+	return table.unpack(out, 1, out.n)
+end
+
+-- Rays need the meshes in a world. They get one of their own, so nothing shows up in the game: bare parts, nothing inside them.
+-- Whether rays work there is tried on a plain part; the last way out is the game's world, far above everything.
+local function newWorld()
+	local function works(root, lift)
+		local probe = Instance.new("Part")
+		probe.Size, probe.CFrame, probe.Anchored = Vector3.new(4, 4, 4), CFrame.new(0, lift, 0), true
+		probe.Parent = root
+		local params = RaycastParams.new()
+		params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { probe }
+		local caster = root.ClassName == "WorldModel" and root or workspace
+		local ok, hit = pcall(caster.Raycast, caster, Vector3.new(0, lift + 10, 0), Vector3.new(0, -20, 0), params)
+		probe:Destroy()
+		return ok and hit ~= nil and abs(hit.Distance - 8) < 0.1
+	end
+	local root = Instance.new("WorldModel")
+	root.Name = "Models"
+	if works(root, 0) then
+		return { root = root, caster = root, lift = 0 }
+	end
+	local ok, hidden = pcall(function()
+		return gethui and gethui() or game:GetService("CoreGui")
+	end)
+	if ok and pcall(function()
+		root.Parent = hidden
+	end) and works(root, 0) then
+		return { root = root, caster = root, lift = 0 }
+	end
+	root:Destroy()
+	root = Instance.new("Folder")
+	root.Name = "Models"
+	root.Parent = workspace
+	if works(root, 9000) then
+		return { root = root, caster = workspace, lift = 9000 }
+	end
+	root:Destroy()
+	return nil
+end
+
+local function hold(world, part)
+	part:ClearAllChildren()
+	part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, true
+	part.CFrame = part.CFrame + Vector3.new(0, world.lift, 0)
+	part.Parent = world.root
+	local params = RaycastParams.new()
+	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { part }
+	local caster, lift = world.caster, world.lift
+	return function(x, y, z, dx, dy, dz)
+		local hit = caster:Raycast(Vector3.new(x, y + lift, z), Vector3.new(dx, dy, dz), params)
+		return hit and hit.Distance
+	end
+end
+
+-- is the collision shape of a mesh part as exact as the mesh itself?
+local function exact(p)
+	local ok, name = pcall(function()
+		return p.CollisionFidelity.Name
+	end)
+	return ok and name:find("Precise") ~= nil
+end
+
+local function readPart(p, files, world, wish)
+	local size, frame, class = p.Size, p.CFrame, p.ClassName
+	local s = { shape = "box", sx = size.X, sy = size.Y, sz = size.Z, name = p.Name }
+	local textured, mesh = false, nil
+	for _, c in p:GetChildren() do
+		if c.ClassName == "SurfaceAppearance" then
+			textured = true
+		elseif c.ClassName == "SpecialMesh" or c.ClassName == "BlockMesh" or c.ClassName == "CylinderMesh" then
+			mesh = c
+		end
+	end
+	if class == "Part" then
+		local shape = p.Shape.Name
+		if shape == "Ball" then
+			local d = min(size.X, size.Y, size.Z)
+			s.shape, s.sx, s.sy, s.sz = "ball", d, d, d
+		elseif shape == "Cylinder" then
+			local d = min(size.Y, size.Z)
+			s.shape, s.sy, s.sz = "tube", d, d
+		elseif shape == "Wedge" then
+			s.shape = "wedge"
+		elseif shape == "CornerWedge" then
+			s.shape = "corner"
+		end
+	elseif class == "WedgePart" then
+		s.shape = "wedge"
+	elseif class == "CornerWedgePart" then
+		s.shape = "corner"
+	elseif MESHES[class] then
+		s.shape = "mesh"
+		textured = textured or class == "MeshPart" and (p.TextureID or "") ~= ""
+		-- rays see the collision shape, and that is often just a box
+		local made = class == "MeshPart" and not exact(p) and files(p.MeshId)
+		if made then
+			made.Size, made.CFrame = size, frame
+			s.held = made
+		end
+	end
+	if mesh then
+		local scale = mesh.Scale
+		local kind = mesh.ClassName == "SpecialMesh" and mesh.MeshType.Name or mesh.ClassName
+		if mesh.Offset.Magnitude > 0 then
+			frame = frame * CFrame.new(mesh.Offset)
+		end
+		if kind == "FileMesh" then
+			textured = textured or (mesh.TextureId or "") ~= ""
+			-- how big the mesh is by itself is written nowhere, a mesh part made from it knows
+			local made = files(mesh.MeshId)
+			if made then
+				local raw = made.Size
+				made.Size = Vector3.new(raw.X * scale.X, raw.Y * scale.Y, raw.Z * scale.Z)
+				made.CFrame = frame
+				s.shape, s.sx, s.sy, s.sz = "mesh", raw.X * scale.X, raw.Y * scale.Y, raw.Z * scale.Z
+				s.held = made
+			end
+		else
+			s.sx, s.sy, s.sz = size.X * scale.X, size.Y * scale.Y, size.Z * scale.Z
+			if kind == "Sphere" then
+				s.shape = "ball"
+			elseif kind == "Cylinder" then
+				s.shape = "tube"
+			elseif kind == "Wedge" then
+				s.shape = "wedge"
+			elseif kind == "CylinderMesh" or kind == "Head" then
+				-- both stand upright; a head is as wide as it is deep
+				local wide = kind == "Head" and s.sz or s.sx
+				s.shape, s.sx, s.sy, s.sz = "tube", s.sy, wide, s.sz
+				frame = frame * CFrame.Angles(0, 0, math.pi / 2)
+			end
+		end
+	end
+	local x, y, z, a, b, c, d, e, f, g, h, i = frame:GetComponents()
+	s.x, s.y, s.z, s.m = x, y, z, { a, b, c, d, e, f, g, h, i }
+	s.c = floor(p.Color.R * 255 + 0.5) * 65536 + floor(p.Color.G * 255 + 0.5) * 256 + floor(p.Color.B * 255 + 0.5)
+	local material = p.Material.Name
+	s.t = MATERIAL[material] or "SmoothPlastic"
+	s.glass = p.Transparency > 0.25 or material == "Glass" and p.Transparency > 0.05 or material == "ForceField"
+	if textured and pale(s.c) and not s.glass then
+		s.painted = true
+		s.c = natural(p.Name, wish or "") or s.c
+	end
+	if s.shape == "mesh" then
+		local part = s.held or p
+		s.held = nil
+		s.ray = world() and hold(world(), part) or nil
+		if not s.ray then
+			s.shape = "box"
+		end
+	end
+	return s
+end
+
+-- everything visible in the downloaded objects as solids; the objects themselves are destroyed
+function Models.read(objects, name, wish)
+	local parts = {}
+	for _, root in objects do
+		local all = root:GetDescendants()
+		table.insert(all, root)
+		for _, o in all do
+			if SCRIPTS[o.ClassName] or o:IsA("LuaSourceContainer") then
+				o:Destroy()
+			end
+		end
+	end
+	for _, root in objects do
+		local all = root:GetDescendants()
+		table.insert(all, root)
+		for _, o in all do
+			if o:IsA("BasePart") and o.ClassName ~= "Terrain" and o.ClassName ~= "NegateOperation" and o.Transparency < 0.95 then
+				local size = o.Size
+				table.insert(parts, { o, size.X * size.Y + size.Y * size.Z + size.X * size.Z })
+			end
+		end
+	end
+	local count = #parts
+	table.sort(parts, function(a, b)
+		return a[2] > b[2]
+	end)
+	for i = #parts, Own.Parts + 1, -1 do
+		parts[i] = nil
+	end
+	local world, tried
+	local function holder()
+		if not tried then
+			tried = true
+			world = newWorld()
+		end
+		return world
+	end
+	-- The exact shape of the mesh files, the biggest parts first, all at the same time. create.roblox.com/docs, AssetService:CreateMeshPartAsync
+	local made, asked, open = {}, 0, 0
+	for _, e in parts do
+		local p = e[1]
+		local mesh = p.ClassName == "MeshPart" and not exact(p) and p or p:FindFirstChildOfClass("SpecialMesh")
+		local id = mesh and (mesh == p or mesh.MeshType.Name == "FileMesh") and mesh.MeshId or ""
+		if id ~= "" and made[id] == nil and asked < Own.Files then
+			made[id] = false
+			asked += 1
+			open += 1
+			task.spawn(function()
+				local ok, part = pcall(function()
+					return game:GetService("AssetService"):CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition })
+				end)
+				open -= 1
+				if ok and typeof(part) == "Instance" then
+					if made then
+						made[id] = part
+					else
+						part:Destroy() -- came too late
+					end
+				end
+			end)
+		end
+	end
+	local waited = 0
+	while open > 0 and waited < Own.Wait do
+		waited += task.wait(0.05)
+	end
+	local function files(id)
+		return made[id] and made[id]:Clone() or nil
+	end
+	-- out of the model first, so that emptying a mesh doesn't take other parts along
+	local solids = {}
+	for _, p in parts do
+		p[1].Parent = nil
+	end
+	for i, p in parts do
+		local ok, s = pcall(readPart, p[1], files, holder, (wish or "") .. " " .. (name or ""))
+		if ok and s.sx * s.sy * s.sz > 0 then
+			table.insert(solids, s)
+		end
+		if not (ok and s.ray) then
+			p[1]:Destroy()
+		end
+		if i % 100 == 0 then
+			Sculpt.breathe()
+		end
+	end
+	for _, part in made do
+		if part then
+			part:Destroy()
+		end
+	end
+	made = nil
+	for _, root in objects do
+		root:Destroy()
+	end
+	return { name = name, solids = solids, parts = count, world = world }
+end
+
+-- Tidying up ------------------------------------------------------------------------------------------------------------------------------------
+-- how far a solid reaches from its middle along x, y and z
+local function reach(s)
+	local m, a, b, c = s.m, s.sx / 2, s.sy / 2, s.sz / 2
+	local out = {}
+	for j = 1, 3 do
+		local p, q, r = m[j * 3 - 2] * a, m[j * 3 - 1] * b, m[j * 3] * c
+		out[j] = s.shape == "ball" and sqrt(p * p + q * q + r * r) or s.shape == "tube" and abs(p) + sqrt(q * q + r * r) or abs(p) + abs(q) + abs(r)
+	end
+	return out[1], out[2], out[3]
+end
+local function area(s)
+	return s.sx * s.sy + s.sy * s.sz + s.sx * s.sz
+end
+local function measure(list)
+	local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+	for _, s in list do
+		local a, b, c = reach(s)
+		s.lo, s.hi = { s.x - a, s.y - b, s.z - c }, { s.x + a, s.y + b, s.z + c }
+		for j = 1, 3 do
+			lo[j], hi[j] = min(lo[j], s.lo[j]), max(hi[j], s.hi[j])
+		end
+	end
+	return lo, hi
+end
+
+-- turns everything around the upright axis. Rays keep working in the model's own space, so the turn is remembered.
+local function turned(list, angle)
+	local c, s = math.cos(angle), math.sin(angle)
+	for _, p in list do
+		local m = p.m
+		p.x, p.z = c * p.x + s * p.z, c * p.z - s * p.x
+		p.m = { c * m[1] + s * m[7], c * m[2] + s * m[8], c * m[3] + s * m[9], m[4], m[5], m[6], c * m[7] - s * m[1], c * m[8] - s * m[2], c * m[9] - s * m[3] }
+		p.turn = (p.turn or 0) + angle
+	end
+end
+
+-- a model that stands askew is turned straight, so its walls run along the blocks
+local function straighten(list)
+	local bins, all = table.create(90, 0), 0
+	for _, s in list do
+		if s.shape ~= "ball" then
+			for a = 1, 3 do
+				if abs(s.m[a + 3]) < 0.1 then
+					local degrees = math.deg(math.atan2(s.m[a + 6], s.m[a])) % 90
+					bins[floor(degrees + 0.5) % 90 + 1] += area(s)
+					all += area(s)
+				end
+			end
+		end
+	end
+	local best, most = 0, 0
+	for i = 1, 90 do
+		local v = bins[i] + (bins[i % 90 + 1] + bins[(i - 2) % 90 + 1]) * 0.99
+		if v > most then
+			best, most = i - 1, v
+		end
+	end
+	if best ~= 0 and most > all * 0.4 then
+		-- the exact angle of the parts in that bin
+		local sum, weight = 0, 0
+		for _, s in list do
+			for a = 1, 3 do
+				if s.shape ~= "ball" and abs(s.m[a + 3]) < 0.1 then
+					local off = (math.deg(math.atan2(s.m[a + 6], s.m[a])) - best + 45) % 90 - 45
+					if abs(off) < 1.6 then
+						sum += off * area(s)
+						weight += area(s)
+					end
+				end
+			end
+		end
+		local degrees = best + sum / weight
+		turned(list, math.rad(degrees > 45 and degrees - 90 or degrees))
+	end
+	-- parts that lean by less than three degrees stand straight in blocks
+	for _, s in list do
+		local m, straight = table.clone(s.m), true
+		for a = 1, 9 do
+			if abs(m[a]) > 0.9986 then
+				m[a] = round(m[a])
+			elseif abs(m[a]) < 0.0525 then
+				m[a] = 0
+			else
+				straight = false
+			end
+		end
+		if straight and s.shape ~= "mesh" then
+			s.m = m
+		end
+		s.straight = straight
+	end
+end
+
+-- cuts a list of solids where nothing is for a while: separate things lying next to each other
+local function islands(list)
+	local out = {}
+	local function split(part, depth)
+		local best, axis, cut = 0, nil, nil
+		for a = 1, 3 do
+			table.sort(part, function(p, q)
+				return p.lo[a] < q.lo[a]
+			end)
+			local top, gap, at = part[1].hi[a], 0, nil
+			for i = 2, #part do
+				if part[i].lo[a] - top > gap then
+					gap, at = part[i].lo[a] - top, (part[i].lo[a] + top) / 2
+				end
+				top = max(top, part[i].hi[a])
+			end
+			if at and gap > best and gap > 0.06 * (top - part[1].lo[a]) then
+				best, axis, cut = gap, a, at
+			end
+		end
+		Sculpt.breathe()
+		if not axis or depth > 20 then
+			table.insert(out, part)
+			return
+		end
+		local low, high = {}, {}
+		for _, s in part do
+			table.insert(s.lo[axis] > cut and high or low, s)
+		end
+		split(low, depth + 1)
+		split(high, depth + 1)
+	end
+	split(list, 0)
+	return out
+end
+
+local SEVERAL = { pack = true, packs = true, set = true, sets = true, kit = true, bundle = true, collection = true, assets = true }
+-- ground plates, things far away and the other models of a pack go
+local function tidy(source)
+	local list, dropped = source.solids, {}
+	straighten(list)
+	measure(list)
+	if #list > 1 then
+		local ground, wide = nil, 0
+		for _, s in list do
+			local w = (s.hi[1] - s.lo[1]) * (s.hi[3] - s.lo[3])
+			if w > wide then
+				ground, wide = s, w
+			end
+		end
+		local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+		for _, s in list do
+			if s ~= ground then
+				for j = 1, 3 do
+					lo[j], hi[j] = min(lo[j], s.lo[j]), max(hi[j], s.hi[j])
+				end
+			end
+		end
+		local others = (hi[1] - lo[1]) * (hi[3] - lo[3])
+		local flat = ground.hi[2] - ground.lo[2] < 0.1 * max(hi[1] - lo[1], hi[3] - lo[3], hi[2] - lo[2])
+		if flat and ground.shape == "box" and ground.hi[2] < lo[2] + 0.2 * (hi[2] - lo[2]) and (wide > 2.2 * others or string.lower(ground.name or ""):find("baseplate") and wide > 1.2 * others) then
+			table.remove(list, table.find(list, ground))
+			table.insert(dropped, "the ground plate")
+		end
+	end
+	local groups = islands(list)
+	if #groups > 1 then
+		local weights, main = {}, 1
+		for i, g in groups do
+			weights[i] = 0
+			for _, s in g do
+				weights[i] += area(s)
+			end
+			if weights[i] > weights[main] then
+				main = i
+			end
+		end
+		local several = false
+		for word in string.lower(source.name or ""):gmatch("%w+") do
+			several = several or SEVERAL[word] or word:match("^x%d+$") ~= nil
+		end
+		local lo, hi = measure(groups[main])
+		local size = max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3])
+		local keep, gone = groups[main], 0
+		for i, g in groups do
+			if i ~= main then
+				local a, b = measure(g)
+				local gap = max(a[1] - hi[1], lo[1] - b[1], a[2] - hi[2], lo[2] - b[2], a[3] - hi[3], lo[3] - b[3], 0)
+				local alike = weights[i] > 0.5 * weights[main]
+				if gap <= (alike and 0.6 or 0.25) * size and not (several and alike) then
+					table.move(g, 1, #g, #keep + 1, keep)
+				else
+					gone += 1
+				end
+			end
+		end
+		if gone > 0 then
+			table.insert(dropped, gone == 1 and "one thing that stood apart" or gone .. " things that stood apart")
+		end
+		list = keep
+	end
+	source.solids, source.dropped = list, dropped
+	source.lo, source.hi = measure(list)
+end
+
+-- Into cells -----------------------------------------------------------------------------------------------------------------------------------
+-- A grid with four test points per cell in every direction, one byte each: 0 = air, otherwise the number of a look. A frame says where
+-- it lies: k = cells per stud, o = the place of the model that ends up in the middle of cell 0, and which cells it covers.
+local function newGrid(f)
+	local g = { f = f, nx = f.nx * 4, ny = f.ny * 4, nz = f.nz * 4, x = f.x0 - 0.375, y = f.y0 - 0.375, z = f.z0 - 0.375 }
+	g.b = buffer.create(g.nx * g.ny * g.nz)
+	return g
+end
+
+local function lookOf(looks, s, detail)
+	local key = string.format("%d|%s|%s|%s", s.c, s.t, tostring(s.glass or false), tostring(detail or false))
+	local id = looks.at[key]
+	if not id then
+		if #looks < 250 then
+			table.insert(looks, { c = s.c, t = s.t, glass = s.glass, detail = detail })
+			id = #looks
+		else
+			local r, g, b = channels(s.c)
+			local near = math.huge
+			for i, l in looks do
+				if type(i) == "number" and (l.glass or false) == (s.glass or false) then
+					local p, q, w = channels(l.c)
+					local d = (r - p) ^ 2 + (g - q) ^ 2 + (b - w) ^ 2 + (l.t == s.t and 0 or 900)
+					if d < near then
+						id, near = i, d
+					end
+				end
+			end
+			id = id or 1
+		end
+		looks.at[key] = id
+	end
+	return id
+end
+
+-- a solid seen from its own middle, in halves of its size: q = t * place + at. m, c, h = turn, middle, half size; k, o = the frame
+local function ownSpace(m, c, h, k, o)
+	local t, at = {}, {}
+	for i = 1, 3 do
+		local sum = 0
+		for j = 1, 3 do
+			t[i * 3 + j - 3] = m[j * 3 + i - 3] / (k[j] * h[i])
+			sum += m[j * 3 + i - 3] * (o[j] - c[j]) / h[i]
+		end
+		at[i] = sum
+	end
+	return t, at
+end
+
+-- flat faces in own space, { a, b, c, d }: inside where a*x + b*y + c*z <= d
+local BOX = { { 1, 0, 0, 1 }, { -1, 0, 0, 1 }, { 0, 1, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, 1, 1 }, { 0, 0, -1, 1 } }
+local FACES = {
+	box = BOX,
+	wedge = { { 1, 0, 0, 1 }, { -1, 0, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, 1, 1 }, { 0, 1, -1, 0 } },
+	corner = { { 1, 0, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, -1, 1 }, { -1, 1, 0, 0 }, { 0, 1, 1, 0 } },
+}
+
+-- span(y, z) = the stretch of x that lies inside the solid
+local function between(planes)
+	return function(y, z)
+		local lo, hi = -1e9, 1e9
+		for _, p in planes do
+			local a, r = p[1], p[4] - p[2] * y - p[3] * z + 1e-6
+			if a > 1e-7 then
+				hi = min(hi, r / a)
+			elseif a < -1e-7 then
+				lo = max(lo, r / a)
+			elseif r < 0 then
+				return 1, 0
+			end
+		end
+		return lo, hi
+	end
+end
+local function spanOf(shape, t, at)
+	if FACES[shape] then
+		local planes = {}
+		for i, f in FACES[shape] do
+			planes[i] = {
+				f[1] * t[1] + f[2] * t[4] + f[3] * t[7], f[1] * t[2] + f[2] * t[5] + f[3] * t[8], f[1] * t[3] + f[2] * t[6] + f[3] * t[9],
+				f[4] - f[1] * at[1] - f[2] * at[2] - f[3] * at[3],
+			}
+		end
+		return between(planes)
+	end
+	local first = shape == "tube" and 2 or 1
+	return function(y, z)
+		local a, b, c = 0, 0, -1
+		for i = first, 3 do
+			local p, q = t[i * 3 - 2], t[i * 3 - 1] * y + t[i * 3] * z + at[i]
+			a += p * p
+			b += p * q
+			c += q * q
+		end
+		local lo, hi = -1e9, 1e9
+		if a > 1e-9 then
+			local d = b * b - a * c
+			if d < 0 then
+				return 1, 0
+			end
+			d = sqrt(d)
+			lo, hi = (-b - d) / a, (-b + d) / a
+		elseif c > 0 then
+			return 1, 0
+		end
+		if first == 2 then
+			local p, q = t[1], t[2] * y + t[3] * z + at[1]
+			if abs(p) > 1e-7 then
+				local u, v = (-1 - q) / p, (1 - q) / p
+				lo, hi = max(lo, min(u, v)), min(hi, max(u, v))
+			elseif abs(q) > 1 then
+				return 1, 0
+			end
+		end
+		return lo, hi
+	end
+end
+
+-- how = nil: puts the solid in. "paint": only what is there already gets its look. "count": how many points it has and how many of them are taken
+local function sweep(g, span, lo, hi, id, how)
+	local b, nx, ny = g.b, g.nx, g.ny
+	local j0, j1 = max(0, ceil((lo[2] - g.y) * 4 - 0.01)), min(g.ny - 1, floor((hi[2] - g.y) * 4 + 0.01))
+	local k0, k1 = max(0, ceil((lo[3] - g.z) * 4 - 0.01)), min(g.nz - 1, floor((hi[3] - g.z) * 4 + 0.01))
+	local all, taken = 0, 0
+	for k = k0, k1 do
+		if k % 8 == 0 then
+			Sculpt.breathe()
+		end
+		local z = g.z + k * 0.25
+		for j = j0, j1 do
+			local from, to = span(g.y + j * 0.25, z)
+			local i0, i1 = max(0, ceil((from - g.x) * 4 - 0.01)), min(nx - 1, floor((to - g.x) * 4 + 0.01))
+			if i1 >= i0 then
+				local at = nx * (j + ny * k)
+				all += i1 - i0 + 1
+				if not how then
+					buffer.fill(b, at + i0, id, i1 - i0 + 1)
+				else
+					for i = at + i0, at + i1 do
+						if readu8(b, i) ~= 0 then
+							taken += 1
+							if how == "paint" then
+								writeu8(b, i, id)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return all, taken
+end
+
+-- where a ray line is inside a mesh: every piece it is made of has one way in and one way out, felt from both ends
+local function stretches(ray, x, y, z, dx, dy, dz, far, least)
+	local ins, outs = {}, {}
+	for side = 1, 2 do
+		local list = side == 1 and ins or outs
+		local sx, sy, sz, w = x, y, z, 1
+		if side == 2 then
+			sx, sy, sz, w = x + dx * far, y + dy * far, z + dz * far, -1
+		end
+		local at = 0
+		for _ = 1, 10 do
+			local left = (far - at) * w
+			local d = ray(sx + dx * at * w, sy + dy * at * w, sz + dz * at * w, dx * left, dy * left, dz * left)
+			if not d then
+				break
+			end
+			at += d
+			table.insert(list, side == 1 and at or far - at)
+			at += least
+			if at >= far then
+				break
+			end
+		end
+		if #ins == 0 then
+			return nil
+		end
+	end
+	if #outs == 0 then
+		return nil
+	end
+	if #ins ~= #outs then
+		return { { ins[1], max(ins[1], outs[1]) } }, false
+	end
+	local n = #ins
+	local out, depth, i, o, from = {}, 0, 1, n, 0
+	while o >= 1 do
+		if i <= n and ins[i] <= outs[o] + 1e-4 then
+			if depth == 0 then
+				from = ins[i]
+			end
+			depth += 1
+			i += 1
+		else
+			depth -= 1
+			if depth <= 0 then
+				table.insert(out, { from, outs[o] })
+				depth = 0
+			end
+			o -= 1
+		end
+	end
+	return out, n > 1
+end
+
+-- fills a mesh. Lines along x, y and z vote; a stretch too thin for the test points is made half a cell thick instead of getting lost
+local function feel(g, s, id, stride)
+	local f = g.f
+	local lo, hi, n = {}, {}, {}
+	local origin, last = { g.x, g.y, g.z }, { g.nx - 1, g.ny - 1, g.nz - 1 }
+	for j = 1, 3 do
+		lo[j] = max(0, ceil(((s.lo[j] - f.o[j]) * f.k[j] - origin[j]) * 4 - 0.51))
+		hi[j] = min(last[j], floor(((s.hi[j] - f.o[j]) * f.k[j] - origin[j]) * 4 + 0.51))
+		if hi[j] < lo[j] then
+			hi[j] = lo[j]
+		end
+		n[j] = hi[j] - lo[j] + 1
+	end
+	local votes = buffer.create(n[1] * n[2] * n[3])
+	local jump = { 1, n[1], n[1] * n[2] }
+	local cos, sin = math.cos(s.turn or 0), math.sin(s.turn or 0)
+	local several = false
+	for a = 1, 3 do
+		local u, v = a % 3 + 1, (a + 1) % 3 + 1
+		local studs = 1 / f.k[a]
+		local far = (n[a] / 4 + 2) * studs
+		local way = { 0, 0, 0 }
+		way[a] = 1
+		local dx, dy, dz = way[1] * cos - way[3] * sin, way[2], way[1] * sin + way[3] * cos
+		local start = origin[a] + lo[a] / 4 - 1
+		local p = { 0, 0, 0 }
+		for q = 0, n[v] - 1, stride do
+			Sculpt.breathe()
+			for r = 0, n[u] - 1, stride do
+				p[a] = start * studs + f.o[a]
+				p[u] = (origin[u] + (lo[u] + r + (stride - 1) / 2) / 4) / f.k[u] + f.o[u]
+				p[v] = (origin[v] + (lo[v] + q + (stride - 1) / 2) / 4) / f.k[v] + f.o[v]
+				local list, more = stretches(s.ray, p[1] * cos - p[3] * sin, p[2], p[1] * sin + p[3] * cos, dx, dy, dz, far, 0.02 * studs)
+				several = several or more or false
+				for _, w in list or {} do
+					local from, to = start + w[1] / studs, start + w[2] / studs
+					local thin = to - from < 0.45
+					if thin then
+						from = floor(from + to) / 2
+						to = from + 0.5
+					end
+					local i0, i1 = max(0, ceil((from - origin[a]) * 4 - 0.01) - lo[a]), min(n[a] - 1, floor((to - origin[a]) * 4 + 0.01) - lo[a])
+					for e = 0, stride - 1 do
+						for h = 0, stride - 1 do
+							if r + e < n[u] and q + h < n[v] then
+								local at = (r + e) * jump[u] + (q + h) * jump[v]
+								for i = i0, i1 do
+									local where = at + i * jump[a]
+									writeu8(votes, where, readu8(votes, where) + (thin and 3 or 1))
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	-- a mesh of one piece may only be seen from outside: all three have to agree on hollows. Several pieces were felt exactly.
+	local need = several and 2 or 3
+	local filled = 0
+	for q = 0, n[3] - 1 do
+		if q % 8 == 0 then
+			Sculpt.breathe()
+		end
+		for r = 0, n[2] - 1 do
+			local at, to = r * jump[2] + q * jump[3], lo[1] + g.nx * (lo[2] + r + g.ny * (lo[3] + q))
+			for i = 0, n[1] - 1 do
+				if readu8(votes, at + i) >= need then
+					writeu8(g.b, to + i, id)
+					filled += 1
+				end
+			end
+		end
+	end
+	return filled
+end
+
+-- the nearest edges half cells apart; what is thinner than that gets the half cell its middle lies in
+local function snap(lo, hi)
+	-- exactly in between goes outward on both ends, so that both sides of a model stay alike
+	local a, b = round(lo * 2 - 1e-5) / 2, round(hi * 2 + 1e-5) / 2
+	if b - a < 0.5 then
+		a = floor(lo + hi) / 2
+		return a, a + 0.5
+	end
+	return a, b
+end
+
+-- Slopes there are blocks for: 1 up on 1 to 6 along. A part that leans almost like one gets exactly that one and is moved until its faces
+-- run through the corners of cells; anything else comes out as a patchwork.
+local NICE = { { 0, 1 }, { 1, 0 }, { 1, 1 } }
+for k = 2, 6 do
+	table.insert(NICE, { 1, k })
+	table.insert(NICE, { k, 1 })
+end
+local function dot(a, b)
+	return a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+end
+local function cross(a, b)
+	return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
+end
+local function unit(n)
+	local l = sqrt(dot(n, n))
+	return { n[1] / l, n[2] / l, n[3] / l }
+end
+-- which axis a direction in whole numbers runs along, nil when it is a slope
+local function axisOf(n)
+	local j = n[1] ~= 0 and 1 or n[2] ~= 0 and 2 or 3
+	return n[j % 3 + 1] == 0 and n[(j + 1) % 3 + 1] == 0 and j or nil
+end
+-- the closest of these slopes in whole numbers, and the sine of how far it is off
+local function nearest(v)
+	local best, close = nil, 0
+	for r = 1, 3 do
+		local p, q = r % 3 + 1, (r + 1) % 3 + 1
+		for _, n in NICE do
+			local d = (abs(v[p]) * n[1] + abs(v[q]) * n[2]) / sqrt(n[1] ^ 2 + n[2] ^ 2)
+			if d > close + 1e-9 then
+				best, close = { 0, 0, 0 }, d
+				best[p], best[q] = v[p] < 0 and -n[1] or n[1], v[q] < 0 and -n[2] or n[2]
+			end
+		end
+	end
+	return best, sqrt(max(0, 1 - close * close))
+end
+-- m, c, h = turn, middle and half sizes in cells. Gives back a turn along the axes, or the flat faces of a leaning box, or nil
+local function lean(shape, m, c, h)
+	local a = { { m[1], m[4], m[7] }, { m[2], m[5], m[8] }, { m[3], m[6], m[9] } }
+	if shape ~= "box" then
+		-- round things and wedges can only be put upright, and only when nobody sees the difference
+		local rows, worst = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 0
+		for i = 1, 3 do
+			local n, off = nearest(a[i])
+			local j = axisOf(n)
+			if shape == "tube" and i > 1 then
+				off = 0
+			end
+			if not j then
+				if shape == "tube" and i > 1 then
+					continue
+				end
+				return nil
+			end
+			worst = max(worst, off)
+			rows[j * 3 + i - 3] = n[j]
+		end
+		if worst > 0.27 or worst * max(h[1], h[2], h[3]) > 0.7 then
+			return nil
+		end
+		if shape == "tube" then
+			local j = rows[1] ~= 0 and 1 or rows[4] ~= 0 and 2 or 3
+			local own = { 0, 0, 0 }
+			own[j] = rows[j * 3 - 2]
+			local side = { 0, 0, 0 }
+			side[j % 3 + 1] = 1
+			local third = cross(own, side)
+			rows = { own[1], side[1], third[1], own[2], side[2], third[2], own[3], side[3], third[3] }
+		end
+		return rows
+	end
+	local order = { 1, 2, 3 }
+	table.sort(order, function(p, q)
+		return h[p] < h[q] or h[p] == h[q] and p < q
+	end)
+	local thin, wide, long = order[1], order[2], order[3]
+	-- a stick is judged by where it points, everything else by its biggest face
+	local stick = h[wide] < 0.45 * h[long]
+	local first, second = stick and long or thin, stick and thin or long
+	local n1, off = nearest(a[first])
+	if off > 0.27 or off * h[long] > 1.3 then
+		return nil
+	end
+	local to = unit(n1)
+	local w, cosine = cross(a[first], to), dot(a[first], to)
+	local v = a[second]
+	local x, s = cross(w, v), dot(w, v) / (1 + cosine)
+	v = { v[1] * cosine + x[1] + w[1] * s, v[2] * cosine + x[2] + w[2] * s, v[3] * cosine + x[3] + w[3] * s }
+	local n2, off2
+	if axisOf(n1) then
+		n2, off2 = nearest(v)
+		if dot(n1, n2) ~= 0 then
+			return nil
+		end
+	else
+		local hinge = { n1[1] == 0 and 1 or 0, 0, 0 }
+		hinge[2], hinge[3] = hinge[1] == 0 and n1[2] == 0 and 1 or 0, hinge[1] == 0 and n1[2] ~= 0 and n1[3] == 0 and 1 or 0
+		local other = cross(n1, hinge)
+		n2 = abs(dot(v, hinge)) >= abs(dot(v, unit(other))) and hinge or other
+		off2 = sqrt(max(0, 1 - dot(v, unit(n2)) ^ 2))
+		if dot(v, n2) < 0 then
+			n2 = { -n2[1], -n2[2], -n2[3] }
+		end
+	end
+	local n3 = cross(n1, n2)
+	local third = 6 - first - second
+	if off2 > 0.3 and not stick or off2 * (stick and h[wide] or h[long]) > 1.5 then
+		-- only its big face is a clean one, its outline stays as it is
+		if axisOf(n1) and h[thin] > 1 then
+			return nil
+		end
+		n2, n3 = nil, nil
+	end
+	if n2 and axisOf(n1) and axisOf(n2) then
+		local rows = {}
+		for j = 1, 3 do
+			rows[j * 3 - 3 + first], rows[j * 3 - 3 + second], rows[j * 3 - 3 + third] = n1[j], n2[j], n3[j]
+		end
+		return rows
+	end
+	local faces = {}
+	local function pair(n, low, high)
+		table.insert(faces, { n[1], n[2], n[3], high })
+		table.insert(faces, { -n[1], -n[2], -n[3], -low })
+	end
+	if n3 and axisOf(n3) then
+		n3 = unit(n3)
+	end
+	local dirs, halves = { n1, n2, n3 }, { h[first], h[second], h[third] }
+	if not n2 then
+		local u = cross(to, v)
+		pair(v, dot(v, c) - h[second], dot(v, c) + h[second])
+		pair(u, dot(u, c) - h[third], dot(u, c) + h[third])
+	end
+	for i, n in dirs do
+		local half, j = halves[i], axisOf(n)
+		if j then
+			local low, high = snap(c[j] - half, c[j] + half)
+			if high - low < 0.75 and h[wide] < 0.75 then
+				low = round((low + high) / 2) - 0.5
+				high = low + 1
+			end
+			pair(n, n[j] > 0 and low or -high, n[j] > 0 and high or -low)
+		else
+			local length = sqrt(dot(n, n))
+			local across -- the other slanted pair of faces
+			for q, o in dirs do
+				across = q ~= i and not axisOf(o) and halves[q] or across
+			end
+			if across and half >= 2.5 * across then
+				-- its ends are cut off along the grid
+				local g = 1
+				for q = 2, 3 do
+					g = abs(n[q]) > abs(n[g]) and q or g
+				end
+				local e = half * abs(n[g]) / length
+				local low, high = round(c[g] - e + 0.5) - 0.5, round(c[g] + e + 0.5) - 0.5
+				if high <= low then
+					low = round(c[g]) - 0.5
+					high = low + 1
+				end
+				local cut = { 0, 0, 0 }
+				cut[g] = 1
+				pair(cut, low, high)
+			else
+				local big = max(abs(n[1]), abs(n[2]), abs(n[3]))
+				local thick = 2 * half * length
+				thick = thick < 3 * big and max(big, round(thick / big) * big) or round(thick)
+				local phase = (n[1] + n[2] + n[3]) / 2 % 1
+				local high = round(dot(n, c) + thick / 2 - phase) + phase
+				pair(n, high - thick, high)
+			end
+		end
+	end
+	return nil, faces
+end
+-- a slope of a wedge is made to fit the blocks, too: a, b = its corners, up and along = the axes it rises and runs along
+local function ramp(a, b, side, up, along, upward, tallEnd)
+	local whole = {}
+	for _, j in { up, along, side } do
+		if b[j] - a[j] < 0.75 and j ~= side then
+			return
+		end
+		local low, high = round(a[j] + 0.5 - (j == 2 and 0.01 or 0)) - 0.5, round(b[j] + 0.5) - 0.5
+		whole[j] = { low, max(low + 1, high) }
+	end
+	local tall, long = whole[up][2] - whole[up][1], whole[along][2] - whole[along][1]
+	local best, h, l = max(1, 0.35 * min(tall, long)) + 0.01, nil, nil
+	for p = max(1, tall - 3), tall + 3 do
+		for q = max(1, long - 3), long + 3 do
+			local ratio = max(p, q) / min(p, q)
+			local cost = abs(p - tall) + abs(q - long)
+			if ratio <= 6 and ratio % 1 == 0 and cost < best - 1e-6 then
+				best, h, l = cost, p, q
+			end
+		end
+	end
+	for j, w in whole do
+		a[j], b[j] = w[1], w[2]
+	end
+	if h then
+		if upward > 0 then
+			b[up] = a[up] + h
+		else
+			a[up] = b[up] - h
+		end
+		if tallEnd > 0 then
+			a[along] = b[along] - l
+		else
+			b[along] = a[along] + l
+		end
+	end
+end
+
+-- Round blocks the game has, by their width in cells. Only those that sit in the middle of a cell and fill whole cells.
+local ROUND = { [1] = "Cylinder", [3] = "Cylinder 3x3", [5] = "Cylinder 5x5" }
+local ALONG = { Grid.turnX("+X", "+Y"), Grid.turnX("+Y", "+Z"), Grid.turnX("+Z", "+Y") }
+
+-- puts all solids into a grid. rounds gets the pieces that are better off as one round block; without it they are filled in as well
+local function raster(source, f, looks, rounds)
+	local g = newGrid(f)
+	local lines = 0
+	local list = {}
+	for _, s in source.solids do
+		local lo, hi, size = {}, {}, {}
+		for j = 1, 3 do
+			lo[j], hi[j] = (s.lo[j] - f.o[j]) * f.k[j], (s.hi[j] - f.o[j]) * f.k[j]
+			size[j] = hi[j] - lo[j]
+		end
+		if s.shape == "mesh" then
+			lines += (size[1] * size[2] + size[2] * size[3] + size[1] * size[3]) * 16
+		end
+		table.insert(list, { s = s, lo = lo, hi = hi, size = size, room = size[1] * size[2] * size[3], big = max(size[1], size[2], size[3]) })
+	end
+	-- small things go last: they are the details on the big ones
+	table.sort(list, function(a, b)
+		return a.room > b.room
+	end)
+	local stride = ceil(sqrt(max(1, lines / Own.Lines)))
+	local ones, zero = { 1, 1, 1 }, { 0, 0, 0 }
+	local skins, dots = {}, {}
+	for n, e in list do
+		local s, lo, hi = e.s, e.lo, e.hi
+		if n % 40 == 0 then
+			Sculpt.breathe()
+		end
+		if e.big < 0.7 then
+			table.insert(dots, e)
+			continue
+		end
+		if s.shape == "mesh" then
+			local id = lookOf(looks, s, e.big < 3)
+			if feel(g, s, id, stride) == 0 and e.big >= 1 then
+				-- rays went through it: its box is better than a hole
+				local a, b = {}, {}
+				for j = 1, 3 do
+					a[j], b[j] = snap(lo[j], hi[j])
+				end
+				sweep(g, function()
+					return a[1], b[1]
+				end, a, b, id)
+			end
+			continue
+		end
+		local curved = s.shape == "ball" or s.shape == "tube"
+		local m, straight = s.m, s.straight or s.shape == "ball" and s.sx == s.sy and s.sy == s.sz
+		if not straight and s.shape ~= "ball" then
+			local c, h = { (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2 }, { s.sx / 2, s.sy / 2, s.sz / 2 }
+			for i = 1, 3 do
+				h[i] *= sqrt((m[i] * f.k[1]) ^ 2 + (m[i + 3] * f.k[2]) ^ 2 + (m[i + 6] * f.k[3]) ^ 2)
+			end
+			local rows, faces = lean(s.shape, m, c, h)
+			if rows then
+				m, straight = rows, true
+				lo, hi = {}, {}
+				for j = 1, 3 do
+					local half = abs(m[j * 3 - 2]) * h[1] + abs(m[j * 3 - 1]) * h[2] + abs(m[j * 3]) * h[3]
+					lo[j], hi[j] = c[j] - half, c[j] + half
+					e.size[j] = 2 * half
+				end
+			elseif faces then
+				local a, b = {}, {}
+				for j = 1, 3 do
+					a[j], b[j] = lo[j] - 1.5, hi[j] + 1.5
+				end
+				local item = { span = between(faces), lo = a, hi = b, s = s, e = e }
+				if min(h[1], h[2], h[3]) < 0.15 and max(min(h[1], h[2]), min(max(h[1], h[2]), h[3])) > 0.5 then
+					table.insert(skins, item)
+				else
+					sweep(g, item.span, a, b, lookOf(looks, s, e.big < 3))
+				end
+				continue
+			end
+		end
+		if straight then
+			local a, b, thin = {}, {}, {}
+			local along = s.shape == "tube" and (abs(m[1]) == 1 and 1 or abs(m[4]) == 1 and 2 or 3) or nil
+			for j = 1, 3 do
+				if curved and j ~= along then
+					local c, r = round(lo[j] + hi[j]) / 2, max(0.5, round((hi[j] - lo[j]) * 2) / 4)
+					a[j], b[j] = c - r, c + r
+				else
+					a[j], b[j] = snap(lo[j], hi[j])
+				end
+				local slim = b[j] - a[j] < 0.75
+				if j == 1 and slim and f.mirror and abs((lo[1] + hi[1]) / 2 - f.mirror) < 0.3 then
+					-- right in the middle: both halves of it, or it would be on one side only and get lost
+					a[1], b[1] = f.mirror - 0.5, f.mirror + 0.5
+					slim = f.mirror ~= 0
+				end
+				if slim then
+					table.insert(thin, j)
+				end
+			end
+			if along then
+				-- a pipe, a wheel, a pole
+				local u, v = along % 3 + 1, (along + 1) % 3 + 1
+				local wide = (hi[u] - lo[u] + hi[v] - lo[v]) / 2
+				local fit = wide < 1.6 and 1 or wide >= 2.2 and wide < 3.9 and 3 or wide >= 3.9 and wide < 6 and 5 or nil
+				if rounds and fit and abs(hi[u] - lo[u] - hi[v] + lo[v]) < 0.2 * wide then
+					local middle, from, to = {}, round(lo[along] + 0.5), round(hi[along] - 0.5)
+					if to < from then
+						from = round((lo[along] + hi[along]) / 2)
+						to = from
+					end
+					middle[u], middle[v] = round((lo[u] + hi[u]) / 2), round((lo[v] + hi[v]) / 2)
+					table.insert(rounds, { along = along, u = u, v = v, middle = middle, from = from, to = to, wide = fit, id = lookOf(looks, s), e = e, a = a, b = b })
+					continue
+				end
+			elseif s.shape == "ball" and rounds and e.big < 1.5 then
+				local middle = {}
+				for j = 1, 3 do
+					middle[j] = round((lo[j] + hi[j]) / 2)
+				end
+				table.insert(rounds, { ball = true, middle = middle, id = lookOf(looks, s), wide = 1, along = 1, u = 2, v = 3, from = middle[1], to = middle[1], e = e, a = a, b = b })
+				continue
+			end
+			if #thin >= 2 then
+				-- a stick needs a full cell one way, half a one alone would not hold
+				local j = table.find(thin, 3) and 3 or table.find(thin, 1) and 1 or 2
+				local c = round((a[j] + b[j]) / 2 + (a[j] == round(a[j]) and 0.01 or 0))
+				a[j], b[j] = c - 0.5, c + 0.5
+			end
+			if s.shape == "ball" and not s.straight then
+				m = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
+			end
+			local own = {} -- the axis each of its own axes lies on
+			for i = 1, 3 do
+				own[i] = abs(m[i]) == 1 and 1 or abs(m[i + 3]) == 1 and 2 or 3
+			end
+			if s.shape == "wedge" then
+				ramp(a, b, own[1], own[2], own[3], m[own[2] * 3 - 1], m[own[3] * 3])
+			end
+			local h, c = {}, {}
+			for i = 1, 3 do
+				h[i], c[i] = (b[own[i]] - a[own[i]]) / 2, (a[i] + b[i]) / 2
+			end
+			local t, at = ownSpace(m, c, h, ones, zero)
+			local item = { span = spanOf(s.shape, t, at), lo = a, hi = b, s = s, e = e }
+			if #thin == 1 and s.shape == "box" and e.size[thin[1]] < 0.3 then
+				item.flat = thin[1]
+				table.insert(skins, item)
+			else
+				sweep(g, item.span, a, b, lookOf(looks, s, e.big < 3))
+			end
+		else
+			-- leaning parts: thick enough to be felt by the test points and to hold together
+			local h, thin, raw = { s.sx / 2, s.sy / 2, s.sz / 2 }, 0, math.huge
+			local scale = {}
+			for i = 1, 3 do
+				scale[i] = sqrt((s.m[i] * f.k[1]) ^ 2 + (s.m[i + 3] * f.k[2]) ^ 2 + (s.m[i + 6] * f.k[3]) ^ 2)
+				raw = min(raw, 2 * h[i] * scale[i])
+				thin += 2 * h[i] * scale[i] < 0.95 and 1 or 0
+			end
+			local grown = { 0, 0, 0 }
+			for i = 1, 3 do
+				local least = (thin >= 2 and 0.98 or 0.8) / 2 / scale[i]
+				if h[i] < least then
+					for j = 1, 3 do
+						grown[j] += abs(s.m[j * 3 + i - 3]) * (least - h[i]) * f.k[j]
+					end
+					h[i] = least
+				end
+			end
+			local a, b = {}, {}
+			for j = 1, 3 do
+				a[j], b[j] = lo[j] - grown[j], hi[j] + grown[j]
+			end
+			local t, at = ownSpace(s.m, { s.x, s.y, s.z }, h, f.k, f.o)
+			local item = { span = spanOf(s.shape, t, at), lo = a, hi = b, s = s, e = e }
+			if raw < 0.3 and thin == 1 then
+				table.insert(skins, item)
+			else
+				sweep(g, item.span, a, b, lookOf(looks, s, e.big < 3))
+			end
+		end
+	end
+
+	-- Round blocks where nothing else is in their corners, otherwise the shape is filled in like any other
+	local kept, taken = {}, {}
+	-- the cells of a round piece, if it can be one; false = its mirror image stands for it
+	local function roundCells(p)
+		local cells, crowded, all = {}, 0, 0
+		local half, least = (p.wide - 1) / 2, math.huge
+		for a = p.from, p.to do
+			for u = -half, half do
+				for v = -half, half do
+					local c = {}
+					c[p.along], c[p.u], c[p.v] = a, p.middle[p.u] + u, p.middle[p.v] + v
+					local x, y, z = c[1] - f.x0, c[2] - f.y0, c[3] - f.z0
+					least = min(least, c[1])
+					if x < 1 or y < 1 or z < 1 or x > f.nx - 2 or y > f.ny - 2 or z > f.nz - 2 or taken[cellKey(c[1], c[2], c[3])] then
+						crowded = math.huge
+					else
+						table.insert(cells, c)
+						if p.wide == 1 or abs(u) == half and abs(v) == half then
+							for i = 0, 7 do
+								all += 1
+								crowded += readu8(g.b, x * 4 + i % 2 * 3 + g.nx * (y * 4 + i // 2 % 2 * 3 + g.ny * (z * 4 + i // 4 * 3))) ~= 0 and 1 or 0
+							end
+						end
+					end
+				end
+			end
+		end
+		if f.mirror then
+			-- its mirror image must not run into it
+			p.centred = f.mirror == 0 and p.middle[1] == 0
+			if not p.centred and least < 1 then
+				return not (p.middle[1] and p.middle[1] < 0 or p.along == 1 and p.to < 1) and nil
+			end
+		end
+		return crowded <= all * 0.4 and cells or nil
+	end
+	for _, p in rounds or {} do
+		local cells = roundCells(p)
+		if cells == false then
+			continue
+		end
+		local whole, pieces = cells ~= nil, {}
+		if whole then
+			p.cells = cells
+			table.insert(pieces, p)
+		elseif p.along ~= 2 and not p.ball then
+			-- a wheel whose axle goes through the body is round where it sticks out
+			for side = -1, 1, 2 do
+				local best
+				for n = 0, p.to - p.from - 1 do
+					local q = table.clone(p)
+					q.from, q.to = side < 0 and p.from or p.to - n, side < 0 and p.from + n or p.to
+					q.cells = roundCells(q)
+					if not q.cells then
+						break
+					end
+					best = q
+				end
+				if best then
+					table.insert(pieces, best)
+					for _, c in best.cells do
+						taken[cellKey(c[1], c[2], c[3])] = true
+					end
+				end
+			end
+		end
+		if not whole then
+			local h, c = {}, {}
+			for j = 1, 3 do
+				h[j], c[j] = (p.b[j] - p.a[j]) / 2, (p.a[j] + p.b[j]) / 2
+			end
+			local m = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
+			if not p.ball and p.along ~= 1 then
+				m = Grid.Turns[ALONG[p.along]]
+				h = { h[p.along], h[p.u], h[p.v] }
+			end
+			local t, at = ownSpace(m, c, h, ones, zero)
+			sweep(g, spanOf(p.ball and "ball" or "tube", t, at), p.a, p.b, p.id)
+		end
+		for _, q in pieces do
+			for _, c in q.cells do
+				taken[cellKey(c[1], c[2], c[3])] = true
+				local x, y, z = (c[1] - f.x0) * 4, (c[2] - f.y0) * 4, (c[3] - f.z0) * 4
+				for i = 0, 15 do
+					buffer.fill(g.b, x + g.nx * (y + i % 4 + g.ny * (z + i // 4)), 0, 4)
+				end
+			end
+			table.insert(kept, q)
+		end
+	end
+
+	-- thin sheets: on a surface they are paint, on their own they are half a cell thick
+	for _, item in skins do
+		local id = lookOf(looks, item.s, true)
+		local all, on = sweep(g, item.span, item.lo, item.hi, id, "count")
+		if on >= all * 0.45 then
+			sweep(g, item.span, item.lo, item.hi, id, "paint")
+			continue
+		end
+		local done = false
+		if item.flat then
+			for side = -1, 1, 2 do
+				local a, b = table.clone(item.lo), table.clone(item.hi)
+				a[item.flat] += side * 0.5
+				b[item.flat] += side * 0.5
+				local more, under = sweep(g, item.span, a, b, id, "count")
+				if item.flat == 1 then
+					more, under = sweep(g, function()
+						return a[1], b[1]
+					end, a, b, id, "count")
+				end
+				if not done and more > 0 and under >= more * 0.6 then
+					done = true
+					sweep(g, item.flat == 1 and function()
+						return a[1], b[1]
+					end or item.span, a, b, id, "paint")
+				end
+			end
+		end
+		if not done then
+			sweep(g, item.span, item.lo, item.hi, id)
+		end
+	end
+	-- eyes, buttons, bolts: too small for a block, so the surface under them gets their colour
+	for i, e in dots do
+		if i % 40 == 0 then
+			Sculpt.breathe()
+		end
+		local a, b = {}, {}
+		for j = 1, 3 do
+			local c, h = (e.lo[j] + e.hi[j]) / 2, max(0.4, e.size[j] / 2 + 0.1)
+			a[j], b[j] = c - h, c + h
+		end
+		sweep(g, function()
+			return a[1], b[1]
+		end, a, b, lookOf(looks, e.s, true), "paint")
+	end
+	return g, kept
+end
+
+-- Which way round, how big, where ------------------------------------------------------------------------------------------------------------------
+local function frame(source, k, o, mirror)
+	local f = { k = k, o = o, mirror = mirror }
+	local lo, hi = {}, {}
+	for j = 1, 3 do
+		-- one cell of air around everything, and room for what is made thicker
+		lo[j] = floor((source.lo[j] - o[j]) * k[j] + 0.5) - 2
+		hi[j] = ceil((source.hi[j] - o[j]) * k[j] - 0.5) + 2
+	end
+	if mirror then
+		hi[1] = max(hi[1], 2 * mirror - lo[1])
+		lo[1] = 2 * mirror - hi[1]
+	end
+	f.x0, f.y0, f.z0 = lo[1], -1, lo[3]
+	f.nx, f.ny, f.nz = hi[1] - lo[1] + 1, max(3, hi[2] + 2), hi[3] - lo[3] + 1
+	return f
+end
+
+-- a first, rough look: is the model the same on both sides, and how much surface does it have at 40 cells?
+local ROUGH = 10
+local function survey(source)
+	local function look()
+		local lo, hi = source.lo, source.hi
+		local k = ROUGH / max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3])
+		local o = { (lo[1] + hi[1]) / 2, lo[2] + 0.5 / k, (lo[3] + hi[3]) / 2 }
+		local f = frame(source, { k, k, k }, o, 0)
+		local reachZ = max(-f.z0, f.z0 + f.nz - 1)
+		f.z0, f.nz = -reachZ, 2 * reachZ + 1
+		return raster(source, f, { at = {} }), k
+	end
+	local g, k = look()
+	-- the share of points that have a partner on the other side; shift moves the middle by eighths of a cell
+	local function alike(axis, shift)
+		local all, same = 0, 0
+		local b, nx, ny, nz = g.b, g.nx, g.ny, g.nz
+		for z = 0, nz - 1 do
+			for y = 0, ny - 1 do
+				local row = nx * (y + ny * z)
+				local other = axis == 1 and row or nx * (y + ny * (nz - 1 - z + shift))
+				if axis == 3 and (nz - 1 - z + shift < 0 or nz - 1 - z + shift >= nz) then
+					continue
+				end
+				for x = 0, nx - 1 do
+					if readu8(b, row + x) ~= 0 then
+						all += 1
+						local p = axis == 1 and nx - 1 - x + shift or x
+						same += p >= 0 and p < nx and readu8(b, other + p) ~= 0 and 1 or 0
+					end
+				end
+			end
+		end
+		return all > 0 and same / all or 0
+	end
+	local function middle(axis)
+		local best, at = 0, 0
+		for _, shift in { 0, 1, -1, 2, -2, 3, -3 } do
+			local v = alike(axis, shift)
+			if v > best then
+				best, at = v, shift
+			end
+			if best > 0.97 then
+				break
+			end
+			Sculpt.breathe()
+		end
+		return best > 0.96, (axis == 1 and (source.lo[1] + source.hi[1]) / 2 or (source.lo[3] + source.hi[3]) / 2) + at / 8 / k
+	end
+	-- every part needs a partner on the other side, or a flag that hangs on one side would come out twice
+	local function paired(axis, at)
+		local lo, hi = source.lo, source.hi
+		local longest = max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3])
+		local near = 0.03 * longest
+		local places = {}
+		for _, s in source.solids do
+			local key = cellKey(floor(s.x / near) % 900, floor(s.y / near) % 900, floor(s.z / near) % 900)
+			places[key] = places[key] or {}
+			table.insert(places[key], s)
+		end
+		for i, s in source.solids do
+			if i % 100 == 0 then
+				Sculpt.breathe()
+			end
+			local big = max(s.hi[1] - s.lo[1], s.hi[2] - s.lo[2], s.hi[3] - s.lo[3])
+			if big > 0.05 * longest then
+				local x, y, z = axis == 1 and 2 * at - s.x or s.x, s.y, axis == 3 and 2 * at - s.z or s.z
+				local found = false
+				for n = 0, 26 do
+					local list = places[cellKey((floor(x / near) + n % 3 - 1) % 900, (floor(y / near) + n // 3 % 3 - 1) % 900, (floor(z / near) + n // 9 - 1) % 900)]
+					for _, o in list or {} do
+						found = found or o.c == s.c and o.shape == s.shape and abs(o.x - x) + abs(o.y - y) + abs(o.z - z) < near and abs(area(o) - area(s)) < 0.1 * area(s)
+					end
+				end
+				if not found then
+					return false
+				end
+			end
+		end
+		return true
+	end
+	local is, at = middle(1)
+	is = is and paired(1, at)
+	if not is then
+		is, at = middle(3)
+		if is and paired(3, at) then
+			-- the same on both sides, but it looks sideways: a quarter turn makes left and right out of that
+			turned(source.solids, math.pi / 2)
+			for _, s in source.solids do
+				for i = 1, 9 do
+					if s.straight and s.shape ~= "mesh" then
+						s.m[i] = round(s.m[i])
+					end
+				end
+			end
+			source.lo, source.hi = measure(source.solids)
+			g, k = look()
+		end
+	end
+	source.middle = is and at or nil
+	local b, nx, ny = g.b, g.nx, g.ny
+	local skin = 0
+	for z = 1, g.nz - 2 do
+		for y = 0, ny - 2 do
+			local row = nx * (y + ny * z)
+			for x = row + 1, row + nx - 2 do
+				if readu8(b, x) ~= 0 and (readu8(b, x - 1) == 0 or readu8(b, x + 1) == 0 or readu8(b, x + nx) == 0 or y == 0 or readu8(b, x - nx) == 0 or readu8(b, x + nx * ny) == 0 or readu8(b, x - nx * ny) == 0) then
+					skin += 1
+				end
+			end
+		end
+	end
+	source.skin = max(1, skin) -- surface points with 4 * ROUGH of them along the longest side
+end
+
+-- a size close to the wished one at which most walls fall on the edges of blocks, and the best place for that
+local function settle(source, k, stretch)
+	local faces = { {}, {}, {} }
+	for _, s in source.solids do
+		if s.straight and s.shape ~= "mesh" then
+			for j = 1, 3 do
+				local w = (s.hi[j % 3 + 1] - s.lo[j % 3 + 1]) * (s.hi[(j + 1) % 3 + 1] - s.lo[(j + 1) % 3 + 1])
+				table.insert(faces[j], { s.lo[j], w })
+				table.insert(faces[j], { s.hi[j], w })
+			end
+		end
+	end
+	for j = 1, 3 do
+		table.sort(faces[j], function(a, b)
+			return a[2] > b[2]
+		end)
+		for i = #faces[j], 161, -1 do
+			faces[j][i] = nil
+		end
+	end
+	local function score(j, scale, o)
+		local sum = 0
+		for _, f in faces[j] do
+			local v = (f[1] - o) * scale * 2
+			-- whole cells are better than halves: things can stand on them
+			sum += f[2] * max(0, 1 - 4 * abs(v - round(v))) * (round(v) % 2 == 1 and 1 or 0.8)
+		end
+		return sum
+	end
+	local all = 0
+	for j = 1, 3 do
+		for _, f in faces[j] do
+			all += f[2]
+		end
+	end
+	local best, scale, place, mirror = -math.huge, k, nil, nil
+	for step = -10, 0 do
+		local try = k * (1 + step * 0.01)
+		local sum, o, m = 0, {}, nil
+		for j = 1, 3 do
+			local kj = try * stretch[j]
+			local top, options = -1, {}
+			if j == 2 then
+				options = { source.lo[2] + 0.5 / kj }
+			elseif j == 1 and source.middle then
+				options = { source.middle, source.middle - 0.5 / kj }
+			else
+				local c = (source.lo[j] + source.hi[j]) / 2
+				for i = 0, 7 do
+					options[i + 1] = c + (i - 3) / 8 / kj
+				end
+			end
+			for i, at in options do
+				local v = score(j, kj, at)
+				if v > top + 1e-6 then
+					top, o[j] = v, at
+					if j == 1 and source.middle then
+						m = i == 1 and 0 or 0.5
+					end
+				end
+			end
+			sum += top
+		end
+		local v = (all > 0 and sum / all or 0) + step * 0.012
+		if v > best + 1e-6 then
+			best, scale, place, mirror = v, try, o, m
+		end
+		Sculpt.breathe()
+	end
+	return frame(source, { scale * stretch[1], scale * stretch[2], scale * stretch[3] }, place, mirror)
+end
+
+-- Cells into blocks ------------------------------------------------------------------------------------------------------------------------------
+local FACE = {} -- the points of a cell that lie on each of its sides, as bits of its low and high word
+for d = 1, 6 do
+	local low, high = 0, 0
+	for i = 0, 63 do
+		local x, y, z = i % 4, i // 4 % 4, i // 16
+		if d == 1 and x == 0 or d == 2 and x == 3 or d == 3 and y == 0 or d == 4 and y == 3 or d == 5 and z == 0 or d == 6 and z == 3 then
+			if i < 32 then
+				low = bor(low, lshift(1, i))
+			else
+				high = bor(high, lshift(1, i - 32))
+			end
+		end
+	end
+	FACE[d] = { low, high }
+end
+
+local function points(v)
+	v = v - band(bit32.rshift(v, 1), 0x55555555)
+	v = band(v, 0x33333333) + band(bit32.rshift(v, 2), 0x33333333)
+	v = band(v + bit32.rshift(v, 4), 0x0F0F0F0F)
+	return v % 255
+end
+
+-- Cells whose points fill a straight box: [low][high] = { from, to } along x, y and z, in quarters of the cell
+local STRAIGHT = {}
+local function boxOf(x, y, z)
+	local l, h = 0, 0
+	for q = 0, 63 do
+		local i, j, k = q % 4, q // 4 % 4, q // 16
+		if i >= x[1] and i < x[2] and j >= y[1] and j < y[2] and k >= z[1] and k < z[2] then
+			if q < 32 then
+				l += lshift(1, q)
+			else
+				h += lshift(1, q - 32)
+			end
+		end
+	end
+	return l, h
+end
+do
+	local spans = {}
+	for from = 0, 3 do
+		for to = from + 1, 4 do
+			table.insert(spans, { from, to })
+		end
+	end
+	for _, x in spans do
+		for _, y in spans do
+			for _, z in spans do
+				local l, h = boxOf(x, y, z)
+				STRAIGHT[l] = STRAIGHT[l] or {}
+				STRAIGHT[l][h] = { x, y, z }
+			end
+		end
+	end
+end
+
+-- A flat wall of a mesh may end a quarter into a cell. No block is as thin as that, and a row of slopes instead looks ragged: such a cell
+-- gets a whole block, or none where the wall goes on behind it.
+local function flatten(low, high, jump)
+	local function straight(i)
+		return STRAIGHT[low[i]] and STRAIGHT[low[i]][high[i]]
+	end
+	local new = {}
+	for i = 1, #low do
+		local own = (low[i] ~= FULL or high[i] ~= FULL) and straight(i)
+		if own then
+			local spans, changed = {}, false
+			for a = 1, 3 do
+				local from, to = own[a][1], own[a][2]
+				local long, atLow = to - from, from == 0
+				if (atLow or to == 4) and (long == 1 or long == 3) then
+					local o = i + jump[atLow and 2 * a - 1 or 2 * a]
+					if long == 3 then
+						from, to = 0, 4
+					elseif low[o] ~= 0 or high[o] ~= 0 then
+						local back = straight(o)
+						if back and back[a][2] - back[a][1] == 1 and back[a][atLow and 2 or 1] == (atLow and 4 or 0) then
+							-- a thin sheet right on the border of two cells: half a block in one of them
+							from, to = atLow and 0 or 2, atLow and 0 or 4
+						else
+							from, to = 0, 0
+						end
+					end
+				end
+				changed = changed or from ~= own[a][1] or to ~= own[a][2]
+				spans[a] = { from, to }
+			end
+			if changed then
+				new[i] = { boxOf(spans[1], spans[2], spans[3]) }
+			end
+		end
+	end
+	for i, v in new do
+		low[i], high[i] = v[1], v[2]
+	end
+end
+
+local function carve(g, looks, kept, name)
+	local f, b = g.f, g.b
+	local nx, ny, nz = f.nx, f.ny, f.nz
+	local n = nx * ny * nz
+	local low, high = table.create(n, 0), table.create(n, 0)
+	local jump = { -1, 1, -nx, nx, -nx * ny, nx * ny }
+	local few = {} -- cells with so few points that no block may come of them
+	local clear = false
+	for _, l in ipairs(looks) do
+		clear = clear or l.glass
+	end
+	local glass, round_ = {}, {}
+	for _, p in kept do
+		for _, c in p.cells do
+			round_[(c[1] - f.x0) + nx * ((c[2] - f.y0) + ny * (c[3] - f.z0)) + 1] = true
+		end
+	end
+	for cz = 0, nz - 1 do
+		Sculpt.breathe()
+		for cy = 0, ny - 1 do
+			for cx = 0, nx - 1 do
+				local l, h = 0, 0
+				local base = cx * 4 + g.nx * (cy * 4 + g.ny * cz * 4)
+				for q = 0, 15 do
+					local v = readu32(b, base + g.nx * (q % 4 + g.ny * (q // 4)))
+					if v ~= 0 then
+						local bits = (band(v, 255) ~= 0 and 1 or 0) + (band(v, 65280) ~= 0 and 2 or 0) + (band(v, 16711680) ~= 0 and 4 or 0) + (v >= 16777216 and 8 or 0)
+						if q < 8 then
+							l += lshift(bits, q * 4)
+						else
+							h += lshift(bits, (q - 8) * 4)
+						end
+					end
+				end
+				if l ~= 0 or h ~= 0 then
+					local i = cx + nx * (cy + ny * cz) + 1
+					low[i], high[i] = l, h
+					if clear then
+						local see, all = 0, 0
+						for q = 0, 63 do
+							local v = readu8(b, base + q % 4 + g.nx * (q // 4 % 4 + g.ny * (q // 16)))
+							if v ~= 0 then
+								all += 1
+								see += looks[v].glass and 1 or 0
+							end
+						end
+						glass[i] = see * 2 > all or nil
+					end
+				end
+			end
+		end
+	end
+
+	flatten(low, high, jump)
+	for i = 1, n do
+		local l, h = low[i], high[i]
+		if (l ~= 0 or h ~= 0) and l ~= FULL and h ~= FULL and points(l) + points(h) <= 16 then
+			few[i] = true
+		end
+	end
+
+	-- the air around it, windows included; what no air touches can't be seen
+	local outside, stack = { true }, { 1 }
+	local steps = 0
+	while #stack > 0 do
+		local i = table.remove(stack)
+		steps += 1
+		if steps % 4000 == 0 then
+			Sculpt.breathe()
+		end
+		local k = i - 1
+		local x, y, z = k % nx, k // nx % ny, k // (nx * ny)
+		for d = 1, 6 do
+			local s = STEP[d]
+			if x + s[1] >= 0 and x + s[1] < nx and y + s[2] >= 0 and y + s[2] < ny and z + s[3] >= 0 and z + s[3] < nz then
+				local o = i + jump[d]
+				if not outside[o] and not round_[o] and (low[o] == 0 and high[o] == 0 or glass[o] or few[o]) then
+					outside[o] = true
+					table.insert(stack, o)
+				end
+			end
+		end
+	end
+	local seen, keep = {}, {}
+	for i = 1, n do
+		if low[i] ~= 0 or high[i] ~= 0 then
+			for d = 1, 6 do
+				local o = i + jump[d]
+				if outside[o] or round_[o] then
+					seen[i], keep[i] = true, true
+				end
+			end
+			if keep[i] and (low[i] ~= FULL or high[i] ~= FULL) then
+				for d = 1, 6 do
+					local o = i + jump[d]
+					if low[o] ~= 0 or high[o] ~= 0 then
+						keep[o] = true
+					end
+				end
+			end
+		end
+	end
+
+	-- every cell takes the look that shows most from outside; details count more, or they would drown
+	local ids = {}
+	local line = { { 1, 4, 16 }, { 1, 4, 16 }, { 4, 1, 16 }, { 4, 1, 16 }, { 16, 1, 4 }, { 16, 1, 4 } }
+	local offset = {}
+	for i = 0, 63 do
+		offset[i] = i % 4 + g.nx * (i // 4 % 4 + g.ny * (i // 16))
+	end
+	local done = 0
+	for i in keep do
+		done += 1
+		if done % 400 == 0 then
+			Sculpt.breathe()
+		end
+		local k = i - 1
+		local base = k % nx * 4 + g.nx * (k // nx % ny * 4 + g.ny * (k // (nx * ny)) * 4)
+		local votes, best, most = {}, nil, 0
+		for d = 1, 6 do
+			local o = i + jump[d]
+			if seen[i] and (outside[o] or round_[o]) or not seen[i] and d == 4 then
+				local a, u, v = line[d][1], line[d][2], line[d][3]
+				for q = 0, 15 do
+					local at = q % 4 * u + q // 4 * v
+					for s = 0, 3 do
+						local id = readu8(b, base + offset[at + (d % 2 == 1 and s or 3 - s) * a])
+						if id ~= 0 then
+							local w = (votes[id] or 0) + (looks[id].detail and 2.5 or 1) * (d == 3 and 0.4 or d == 4 and 1.2 or 1)
+							votes[id] = w
+							if w > most then
+								best, most = id, w
+							end
+							break
+						end
+					end
+				end
+			end
+		end
+		if not best then
+			for q = 0, 63 do
+				local id = readu8(b, base + offset[q])
+				best = best or id ~= 0 and id or nil
+			end
+		end
+		ids[i] = best
+	end
+
+	-- only the right half when both sides are the same
+	local from = f.mirror and (f.mirror == 0 and -f.x0 or 1 - f.x0) or 0
+	local r = { x0 = f.x0 + from, y0 = f.y0, z0 = f.z0, nx = nx - from, ny = ny, nz = nz, low = {}, high = {}, look = {}, looks = { { group = "solid" }, { group = "glass", glass = true } } }
+	local at = {}
+	local m = 0
+	for z = 0, nz - 1 do
+		for y = 0, ny - 1 do
+			for x = from, nx - 1 do
+				local i = x + nx * (y + ny * z) + 1
+				m += 1
+				if keep[i] then
+					r.low[m], r.high[m] = low[i], high[i]
+					r.look[m] = looks[ids[i]].glass and 2 or 1
+					at[cellKey(x + f.x0, y + f.y0, z + f.z0)] = ids[i]
+				else
+					r.low[m], r.high[m], r.look[m] = 0, 0, 0
+				end
+			end
+		end
+	end
+	local canvas = Sculpt.new({ mirror = f.mirror })
+	canvas.raster = function()
+		return r
+	end
+	canvas.tint = function(_, x, y, z)
+		return at[cellKey(x, y, z)]
+	end
+	for _, p in kept do
+		local l = looks[p.id]
+		local seenRound = false
+		for _, c in p.cells do
+			for _, s in STEP do
+				seenRound = seenRound or outside[(c[1] - f.x0 + s[1]) + nx * ((c[2] - f.y0 + s[2]) + ny * (c[3] - f.z0 + s[3])) + 1] or false
+			end
+		end
+		if seenRound then
+			for a = p.from, p.to do
+				local c = {}
+				c[p.along], c[p.u], c[p.v] = a, p.middle[p.u], p.middle[p.v]
+				if not (p.centred and c[1] < 0) then
+					canvas:part(p.ball and "Ball" or ROUND[p.wide], c[1], c[2], c[3], p.ball and 0 or ALONG[p.along], { c = l.c, t = l.t, twin = f.mirror ~= nil and not (p.centred and c[1] == 0) })
+				end
+			end
+		end
+	end
+	local bp = canvas:build({ name = name, steep = Own.Slope })
+	for _, q in bp.blocks do
+		if q.g then
+			local l = looks[q.g]
+			if type(l) == "table" then
+				q.c, q.t = l.c, l.glass and "Glass" or l.t
+			end
+			q.g = nil
+		end
+	end
+	return bp
+end
+
+-- Everything in one piece --------------------------------------------------------------------------------------------------------------------------
+-- Looks for the shortest way through free cells from what already hangs together to every loose piece and builds a bridge there.
+-- Crumbs that would need a long bridge go. Gives back how many pieces were joined and how many blocks went.
+local PIECE = { BlockBeam2 = "BlockStd", BlockBeam = "BlockStd", HalfBeam = "HalfBlock", WedgeBeam = "WedgeStd" }
+local function connect(bp, f)
+	local g = Check.graph(bp)
+	local size, main = {}, nil
+	local pieceOf = {}
+	for i = 1, #bp.blocks do
+		local r = g.root(i)
+		pieceOf[i] = r
+		size[r] = (size[r] or 0) + 1
+		if not main or size[r] > size[main] then
+			main = r
+		end
+	end
+	local pieces = 0
+	for _ in size do
+		pieces += 1
+	end
+	if pieces <= 1 then
+		return 0, 0
+	end
+	if Models.debug then for r, n in size do local q = bp.blocks[r]; print("piece", n, q.n, q.x/2.5, q.y/2.5, q.z/2.5, string.format("%06X", q.c or 0)) end end
+	local cells, at = {}, g.at
+	for _, c in at do
+		local r = pieceOf[c[1]]
+		cells[r] = cells[r] or {}
+		table.insert(cells[r], c)
+	end
+	local function open(c, d)
+		if c[5] then
+			return band(c[5], FACE[d][1]) ~= 0 or band(c[6], FACE[d][2]) ~= 0
+		end
+		local q = bp.blocks[c[1]]
+		local side = Check.ownSide(q, d)
+		return Facts.blocks[q.n].sides:sub(side, side) ~= "0"
+	end
+	local joined, from, queue, head = { [main] = true }, {}, {}, 1
+	local bridged = 0
+	local spread
+	local function fill(x, y, z, like)
+		local q = Sculpt.place("BlockStd", x, y, z, 0, { c = like.c, t = like.t ~= "Glass" and like.t or nil })
+		table.insert(bp.blocks, q)
+		local c = { #bp.blocks, x, y, z, FULL, FULL }
+		at[cellKey(x, y, z)] = c
+		pieceOf[#bp.blocks] = main
+		return c
+	end
+	-- makes the cell a full block, so that something can hold on to it. A long one is cut into its single pieces for that.
+	local function firm(c)
+		local q = bp.blocks[c[1]]
+		local single = Facts.shapes[q.n] and #Facts.shapes[q.n] == 1
+		local full = Sculpt.place("BlockStd", c[2], c[3], c[4], 0, { c = q.c, t = q.t ~= "Glass" and q.t or nil })
+		if single then
+			bp.blocks[c[1]] = full
+		else
+			local r, first = pieceOf[c[1]], true
+			for _, o in Sculpt.cellsOf(q) do
+				local e = at[cellKey(o[1], o[2], o[3])]
+				local b = e == c and full or Sculpt.place(PIECE[q.n], o[1], o[2], o[3], q.r, { c = q.c, t = q.t })
+				if first then
+					first = false
+					bp.blocks[c[1]] = b
+				else
+					table.insert(bp.blocks, b)
+					pieceOf[#bp.blocks] = r
+					e[1] = #bp.blocks
+				end
+			end
+		end
+		c[5], c[6] = FULL, FULL
+	end
+	local function visit(x, y, z, back, length)
+		local key = cellKey(x, y, z)
+		if y < 0 or x < f[1] or x > f[2] or z < f[3] or z > f[4] or y > f[5] or at[key] or from[key] then
+			return
+		end
+		from[key] = { x, y, z, back, length }
+		table.insert(queue, from[key])
+	end
+	spread = function(list)
+		for _, c in list do
+			for d = 1, 6 do
+				if open(c, d) then
+					visit(c[2] + STEP[d][1], c[3] + STEP[d][2], c[4] + STEP[d][3], nil, 1)
+				end
+			end
+		end
+	end
+	local function run(far)
+		while queue[head] do
+			local e = queue[head]
+			head += 1
+			if head % 500 == 0 then
+				Sculpt.breathe()
+			end
+			if at[cellKey(e[1], e[2], e[3])] then
+				continue
+			end
+			for d = 1, 6 do
+				local s = STEP[d]
+				local x, y, z = e[1] + s[1], e[2] + s[2], e[3] + s[3]
+				local o = at[cellKey(x, y, z)]
+				if o then
+					local r = pieceOf[o[1]]
+					if not joined[r] and open(o, OPPOSITE[d]) and (far or e[5] <= 1 + size[r] // 2) then
+						joined[r] = true
+						bridged += 1
+						local new, step = {}, e
+						while step do
+							if not at[cellKey(step[1], step[2], step[3])] then
+								table.insert(new, fill(step[1], step[2], step[3], bp.blocks[o[1]]))
+							end
+							step = step[4]
+						end
+						spread(new)
+						spread(cells[r])
+						break
+					end
+				elseif e[5] < (far and 90 or 14) then
+					visit(x, y, z, e, e[5] + 1)
+				end
+			end
+		end
+	end
+	spread(cells[main])
+	run(false)
+	-- pieces that touch only with slopes: one full block in the place of a slope holds them
+	local changed = true
+	while changed do
+		changed = false
+		for r, list in cells do
+			if not joined[r] then
+				for _, c in list do
+					for d = 1, 6 do
+						local o = at[cellKey(c[2] + STEP[d][1], c[3] + STEP[d][2], c[4] + STEP[d][3])]
+						if o and not joined[r] and joined[pieceOf[o[1]]] then
+							local able = true
+							for _, e in { { c, d }, { o, OPPOSITE[d] } } do
+								local q = bp.blocks[e[1][1]]
+								able = able and (open(e[1], e[2]) or PIECE[q.n] ~= nil or Facts.shapes[q.n] ~= nil and #Facts.shapes[q.n] == 1)
+							end
+							if able then
+								for _, e in { { c, d }, { o, OPPOSITE[d] } } do
+									if not open(e[1], e[2]) then
+										firm(e[1])
+									end
+								end
+								joined[r], changed = true, true
+								bridged += 1
+							end
+						end
+					end
+				end
+				if joined[r] then
+					spread(list)
+				end
+			end
+		end
+		run(false)
+	end
+	-- what is still loose: big pieces get a bridge however long it is, crumbs go
+	local gone = {}
+	local crumb = max(4, floor(#bp.blocks * 0.012))
+	local big = false
+	for r in cells do
+		if not joined[r] then
+			if size[r] <= crumb then
+				gone[r] = true
+			else
+				big = true
+			end
+		end
+	end
+	local removed = 0
+	if next(gone) then
+		for key, c in at do
+			if gone[pieceOf[c[1]]] then
+				at[key] = nil
+			end
+		end
+	end
+	if big then
+		table.clear(from)
+		table.clear(queue)
+		head = 1
+		for r, list in cells do
+			if joined[r] then
+				spread(list)
+			end
+		end
+		run(true)
+	end
+	local left = {}
+	for i, q in bp.blocks do
+		if gone[pieceOf[i]] then
+			removed += 1
+		else
+			table.insert(left, q)
+		end
+	end
+	bp.blocks = left
+	return bridged, removed
+end
+
+-- o = { detail = 1 to 10, size = 1 is the usual one, long, wide, tall = stretched that much, target = { axis, cells }, limits = { rx, rz, layers } }
+-- gives back the build and what there is to say about it
+function Models.draw(source, o)
+	assert(#source.solids > 0, "there is nothing to see in that model")
+	if not source.lo then
+		tidy(source)
+		survey(source)
+	end
+	local detail = math.clamp(o.detail or 8, 1, 10)
+	local limits = o.limits or { Config.Plot.Reach, Config.Plot.Reach, Config.Plot.Layers }
+	local stretch = { o.wide or 1, o.tall or 1, o.long or 1 }
+	local size, room = {}, math.huge
+	for j, most in { 2 * limits[1] + 1, limits[3], 2 * limits[2] + 1 } do
+		size[j] = (source.hi[j] - source.lo[j]) * stretch[j]
+		room = min(room, (most - 0.02) / size[j])
+	end
+	local longest = max(size[1], size[2], size[3])
+	local budget = max(Own.Blocks[1], Own.Blocks[2] * 1.7 ^ (detail - 10))
+	-- a surface grows with the square of the size; about six blocks do for ten cells of it, because straight runs are one long block
+	local cells = sqrt(budget / (source.skin * 0.6)) * ROUGH * 4
+	cells = min(cells, Own.Cells[1] + (Own.Cells[2] - Own.Cells[1]) * detail / 10) * (o.size or 1)
+	local k, grown = max(cells, 5) / longest, o.size or 1
+	if o.target then
+		local wanted = o.target.cells / size[({ x = 1, y = 2, z = 3 })[o.target.axis]]
+		k, grown = wanted, grown * wanted / k
+	end
+	k = min(k, room)
+	local most = min(Own.Most, budget * max(1, grown) ^ 2 * 1.25)
+	local bp, looks, joined, gone
+	for try = 1, 4 do
+		looks = { at = {} }
+		local rounds = {}
+		local f = settle(source, k, stretch)
+		local g, kept = raster(source, f, looks, rounds)
+		bp = carve(g, looks, kept, source.name)
+		-- the lowest block stands on the ground and the build in the middle of its cells
+		local lo = math.huge
+		for _, b in bp.blocks do
+			for _, c in Sculpt.cellsOf(b) do
+				lo = min(lo, c[2])
+			end
+		end
+		if lo ~= 0 and lo ~= math.huge then
+			for _, b in bp.blocks do
+				b.y -= lo * Grid.Cell
+			end
+		end
+		joined, gone = connect(bp, { f.x0 + 1, f.x0 + f.nx - 2, f.z0 + 1, f.z0 + f.nz - 2, f.ny - 2 })
+		-- the game has a limit for plain blocks as well
+		local plain, allowed = 0, Config.Limits.BlockStd
+		for _, b in bp.blocks do
+			plain += b.n == "BlockStd" and 1 or 0
+		end
+		if #bp.blocks <= most and plain <= allowed or try == 4 then
+			break
+		end
+		k *= max(0.5, sqrt(min(most / #bp.blocks, allowed / max(plain, 1), 1)) * 0.97)
+	end
+	local notes = {}
+	for _, what in source.dropped or {} do
+		table.insert(notes, "I left out " .. what)
+	end
+	if joined > 0 then
+		table.insert(notes, joined == 1 and "one loose piece got a link to the rest" or joined .. " loose pieces got links to the rest")
+	end
+	if gone > 0 then
+		table.insert(notes, gone == 1 and "one loose crumb is gone" or gone .. " loose crumbs are gone")
+	end
+	if grown > 1.01 and k >= room * 0.98 then
+		table.insert(notes, "that is as big as your plot allows")
+	end
+	bp.name = source.name
+	return bp, notes
+end
+
+-- how much of it only looks right with a picture that can't be read, 0 to 1
+function Models.blank(source)
+	local all, blank = 0, 0
+	for _, s in source.solids do
+		all += area(s)
+		blank += s.painted and area(s) or 0
+	end
+	return all > 0 and blank / all or 1
+end
+
+-- Finding one -------------------------------------------------------------------------------------------------------------------------------------
+local function get(url)
+	local why
+	local ok, text = within(Own.Wait, function()
+		return game:HttpGet(url)
+	end)
+	if not (ok and type(text) == "string" and text:find("^%s*{")) then
+		why = tostring(text):sub(1, 90)
+		local ask = request or http_request
+		if ask then
+			local fine, answer = within(Own.Wait, function()
+				return ask({ Url = url, Method = "GET" })
+			end)
+			text = fine and type(answer) == "table" and answer.Body or nil
+		end
+	end
+	if type(text) == "string" and text:find("^%s*{") then
+		local http = game:GetService("HttpService")
+		local fine, data = pcall(http.JSONDecode, http, text)
+		if fine and type(data) == "table" and type(data.data) == "table" then
+			return data.data
+		end
+	end
+	return nil, why or "no answer"
+end
+
+local function tokens(text)
+	local out = {}
+	for word in string.lower(text):gmatch("[%w\128-\255]+") do
+		table.insert(out, word)
+	end
+	return out
+end
+local function alike(a, b)
+	return a == b or a .. "s" == b or b .. "s" == a or a .. "es" == b or b .. "es" == a
+end
+-- words that say nothing about what a model is
+local EMPTY = {}
+for word in ("the a an of my free model models best new old good cool working works low poly lowpoly high hd r6 r15 rig rigged npc v1 v2 v3 v4 v5 v6 v7 updated update fixed final simple basic realistic detailed mesh official original classic pet statue version by with and vehicle"):gmatch("%S+") do
+	EMPTY[word] = true
+end
+
+-- how well a found model fits: its name first, then what others think of it, then whether a phone can take it
+local function rate(item, wish)
+	local asset = item.asset
+	local want, name = tokens(wish.words), string.lower(asset.name or "")
+	local title = tokens((name:gsub("%b()", " "):gsub("%b[]", " "):gsub("[|%-/].*$", "")))
+	if #title == 0 then
+		title = tokens(name)
+	end
+	local rest = tokens(name)
+	local all, got, plain = 0, 0, {}
+	for _, w in wish.plain and tokens(wish.plain) or want do
+		plain[w] = true
+	end
+	for i, w in want do
+		if EMPTY[w] and #want > 1 then
+			continue
+		end
+		-- colours and sizes can be changed later, the thing itself can't
+		local weight = plain[w] and 1 or 0.25
+		all += weight
+		for _, t in rest do
+			if alike(w, t) then
+				got += weight
+				break
+			end
+		end
+	end
+	if all == 0 or got / all < (wish.strict and 0.8 or 0.5) then
+		return nil
+	end
+	local extra = 0
+	for _, t in title do
+		local known = EMPTY[t] or tonumber(t) ~= nil
+		for _, w in want do
+			known = known or alike(w, t)
+		end
+		extra += known and 0 or 1
+	end
+	-- the last word names the thing: a dragon egg is an egg
+	local head = nil
+	for i = #title, 1, -1 do
+		if not EMPTY[title[i]] and not tonumber(title[i]) then
+			head = title[i]
+			break
+		end
+	end
+	local names = tokens(wish.plain or wish.head or wish.words)
+	local noun = names[#names]
+	local score = 1.4 * got / all - 0.07 * min(extra, 6) - (head and not alike(head, noun) and 0.45 or 0)
+	local up, down = item.voting and item.voting.upVotes or 0, item.voting and item.voting.downVotes or 0
+	score += 0.55 * min(1, math.log10(1 + up) / 2) * (up + 2) / (up + down + 2) - (down > up and 0.2 or 0)
+	local details = asset.modelTechnicalDetails or {}
+	local triangles = details.objectMeshSummary and details.objectMeshSummary.triangles
+	if triangles == 0 then
+		return nil -- a sound, a sky or a script
+	end
+	if not triangles then
+		score -= 0.2
+	elseif triangles < 150 then
+		score -= 0.4
+	elseif triangles < 500 then
+		score -= 0.1
+	elseif triangles > Own.Triangles then
+		score -= 0.8
+	elseif triangles > Own.Triangles / 4 then
+		score -= 0.25
+	end
+	local category = asset.categoryPath
+	if type(category) == "string" and category:sub(1, 2) ~= "3d" then
+		score -= 0.6
+	end
+	return score, triangles
+end
+
+-- GetFreeModels is the game's own search; it knows only names, so it comes last
+local function askGame(words)
+	local ok, pages = within(Own.Wait, function()
+		return game:GetService("InsertService"):GetFreeModelsAsync(words, 0)
+	end)
+	local list = {}
+	local results = ok and type(pages) == "table" and type(pages[1]) == "table" and pages[1].Results
+	for _, r in type(results) == "table" and results or {} do
+		if type(r) == "table" and tonumber(r.AssetId) then
+			table.insert(list, { asset = { id = tonumber(r.AssetId), name = tostring(r.Name) }, fiatProduct = { isFree = true } })
+		end
+	end
+	return list
+end
+
+-- wish = { words = as typed, head = without "with ...", plain = without colours and sizes, strict = the whole name has to fit }. Gives back a
+-- list, best first
+function Models.search(wish)
+	local http = game:GetService("HttpService")
+	local seen, list, why, answered = {}, {}, nil, false
+	local asked = {}
+	for _, words in { wish.words, wish.head or false, wish.plain or false } do
+		if not words or asked[words] then
+			continue
+		end
+		asked[words] = true
+		local found
+		local data, problem = get(string.format(Own.Search, Own.Results, http:UrlEncode(words)))
+		if data then
+			answered = true
+			local ids = {}
+			for i, d in data do
+				if i <= Own.Results and type(d) == "table" and tonumber(d.id) then
+					table.insert(ids, string.format("%d", d.id))
+				end
+			end
+			if #ids > 0 then
+				found, problem = get(string.format(Own.Details, table.concat(ids, ",")))
+			else
+				found = {}
+			end
+		end
+		if not found then
+			why = problem
+			found = askGame(words)
+			answered = answered or #found > 0
+		end
+		for _, item in found do
+			local id = type(item) == "table" and type(item.asset) == "table" and tonumber(item.asset.id)
+			if id and not seen[id] and type(item.fiatProduct) == "table" and item.fiatProduct.isFree == true then
+				seen[id] = true
+				local score, triangles = rate(item, wish)
+				if score then
+					-- the same model uploaded again is no other one
+					local key = triangles and string.format("%s %d", string.lower(item.asset.name or ""), triangles) or id
+					if not seen[key] then
+						seen[key] = true
+						table.insert(list, { id = id, name = item.asset.name, score = score })
+					end
+				end
+			end
+		end
+		table.sort(list, function(a, b)
+			if a.score ~= b.score then
+				return a.score > b.score
+			end
+			return a.id < b.id
+		end)
+		if list[1] and list[1].score > 0.95 then
+			break
+		end
+	end
+	if #list == 0 and not answered then
+		return nil, why or "no answer"
+	end
+	return list
+end
+
+-- Loading ------------------------------------------------------------------------------------------------------------------------------------------
+function Models.forget(source)
+	if source.world then
+		pcall(source.world.root.Destroy, source.world.root)
+		source.world = nil
+	end
+end
+
+function Models.load(id, name, wish)
+	for i, s in Models.sources do
+		if s.id == id then
+			table.insert(Models.sources, table.remove(Models.sources, i))
+			return s
+		end
+	end
+	local where = string.format("rbxassetid://%d", id)
+	local why
+	for _, way in {
+		function()
+			return game:GetObjects(where)
+		end,
+		function()
+			return { game:GetService("InsertService"):LoadLocalAsset(where) }
+		end,
+	} do
+		local ok, objects = within(Own.Wait, way)
+		if ok and type(objects) == "table" and typeof(objects[1]) == "Instance" then
+			local source = Models.read(objects, name, wish)
+			if #source.solids > 0 then
+				source.id = id
+				table.insert(Models.sources, source)
+				-- the last few stay, so that bigger and smaller don't load them again
+				while #Models.sources > 3 do
+					Models.forget(table.remove(Models.sources, 1))
+				end
+				return source
+			end
+			Models.forget(source)
+			return nil, "there is nothing to see in it", true
+		end
+		why = why or tostring(objects)
+	end
+	return nil, tostring(why):sub(1, 120)
+end
+
+function Models.close()
+	for _, s in Models.sources do
+		Models.forget(s)
+	end
+	table.clear(Models.sources)
+end
+
+-- the best model for a wish. One whose colours are all in a picture is only taken when the next ones are no better.
+function Models.find(wish)
+	local list, why = Models.search(wish)
+	Models.words, Models.wish, Models.list, Models.at = wish.words, wish, list or {}, 0
+	if not list then
+		return nil, "search", why
+	elseif #list == 0 then
+		return nil, "nothing"
+	end
+	return Models.step(1, true)
+end
+
+-- the next one of the last search that can be loaded, or the one before
+function Models.step(way, choosy)
+	local list, at = Models.list, Models.at + way
+	local why, empty, spare, spareAt = nil, false, nil, nil
+	local tries = 0
+	while list[at] and tries < Own.Tries do
+		tries += 1
+		local item = list[at]
+		local source, problem, nothing = Models.load(item.id, item.name, Models.words)
+		if source then
+			local blank = Models.blank(source)
+			if choosy and blank > 0.6 and tries < 3 and list[at + way] and list[at + way].score > list[1].score - 0.5 then
+				if not spare then
+					spare, spareAt = source, at
+				end
+			else
+				if spare and blank > 0.6 then
+					source, at = spare, spareAt
+				end
+				Models.at = at
+				return source, list[at]
+			end
+		else
+			why, empty = problem, empty or nothing
+		end
+		at += way
+	end
+	if spare then
+		Models.at = spareAt
+		return spare, list[spareAt]
+	end
+	return nil, tries == 0 and "end" or empty and "empty" or "load", why
+end
+
+-- colours of the wish that the model doesn't already have by its name
+function Models.wants(wish, name)
+	local has = {}
+	for _, w in tokens(name or "") do
+		has[w] = true
+	end
+	local out = {}
+	for _, c in wish.colours or {} do
+		if not has[c.word] then
+			table.insert(out, c.hex)
+		end
+	end
+	return #out > 0 and out or nil, wish.size and not has[wish.size.word] and wish.size.factor or nil
+end
+
+Models.recolour = Paint.recolour
+return Models
+end
 __modules["Session"] = function()
 -- What is on the table right now: the design or copy being looked at, where it goes on the plot, its checks, and the talk about it.
 -- Nothing is ever sent to the game: guide() shows the player how to build it by hand.
@@ -9387,6 +12564,7 @@ local Grid = import("Grid")
 local Guide = import("Guide")
 local Library = import("Library")
 local Look = import("Look")
+local Models = import("Models")
 local Paint = import("Paint")
 local Preview = import("Preview")
 local Sculpt = import("Sculpt")
@@ -9399,6 +12577,7 @@ local Session = {
 	detail = 8, ghost = true, parts = 2600,
 	parked = false, -- the 3D window shows the build as it stands on the plot instead of how it looks once spawned
 	busy = nil, -- what is being worked on
+	offer = nil, -- the plan of a design that a "yes" makes
 	onChat = nil, onDraft = nil, onBusy = nil,
 }
 local round = Grid.round
@@ -9783,6 +12962,18 @@ local function present(d, left)
 end
 
 -- a change to something that has no plan of mine: only what works on any blocks
+-- rows of single blocks become long ones: looks the same and is less to place. Gives back how many blocks there were and how many there are
+local function join()
+	local before = #Session.draft.bp.blocks
+	local bp = Sculpt.beams(Blueprint.clone(Session.draft.bp))
+	if #bp.blocks < before then
+		Session.edit(function()
+			return bp
+		end)
+	end
+	return before, #bp.blocks
+end
+
 local function reshape(order)
 	local old = Session.draft
 	local p, done, cannot = order.plan, {}, {}
@@ -9813,7 +13004,14 @@ local function reshape(order)
 			table.insert(cannot, "I can only change the " .. label .. " of my own designs")
 		end
 	end
-	if changed.goal or changed.camo and p.camo then
+	if changed.goal and p.goal == "few" then
+		local before, after = join()
+		if after < before then
+			table.insert(done, "joined rows of single blocks into long ones")
+		else
+			table.insert(cannot, "there are no rows of single blocks left that I could join")
+		end
+	elseif changed.goal or changed.camo and p.camo then
 		table.insert(cannot, "that only works on my own designs")
 	end
 	if #done == 0 and #cannot == 0 then
@@ -9833,7 +13031,176 @@ local function reshape(order)
 	return #done > 0 and Session.draft ~= old
 end
 
+-- Anything else ---------------------------------------------------------------------------------------------------------------------------------
+-- My own designs know a few words. For every other one a free Roblox model is looked up and drawn with blocks.
+-- which of my designs comes closest to something I have no design for
+local NEAR = { helicopter = "jet", space = "jet", airliner = "jet", warbird = "jet", drone = "jet", tank = "shredtank", car = "shredtank", mech = "shredtank" }
+
+-- a loaded model drawn the way the plan wants it, on the table
+local function drawn(source, plan)
+	local rx, rz, layers = World.limits(World.mine().plot)
+	local bp, notes = Models.draw(source, { detail = plan.detail, size = plan.size, long = plan.long, wide = plan.wide, tall = plan.tall, target = plan.target, limits = { rx, rz, layers } })
+	if plan.colours then
+		bp = Paint.recolour(bp, plan.colours)
+	end
+	if plan.shade then
+		bp = Paint.recolour(bp, nil, plan.shade)
+	end
+	bp.name = plan.title or source.name
+	bp.meta = bp.meta or {}
+	bp.meta.plan = plan
+	if Models.blank(source) > 0.6 then
+		table.insert(notes, "its colours are in a picture that I can't read, so I picked some. Say for example paint it red")
+	end
+	local old = Session.draft
+	local same = old and old.plan and old.plan.kind == "model" and old.plan.id == plan.id
+	local d = { bp = bp, plan = plan, source = "model", report = Check.run(bp), notes = notes, x = same and old.x or 0, y = 0, z = same and old.z or 0, turn = same and old.turn or 0 }
+	center(d)
+	return put(d)
+end
+
+-- a model that was found, with what was typed along with its name
+local function show(source, item, wish)
+	local colours, size = Models.wants(wish, item.name)
+	local plan = {
+		kind = "model", id = item.id, name = item.name, words = wish.words, title = wish.title, target = wish.target,
+		colours = colours, size = size or 1, detail = wish.detail or Session.detail, asked = { colours = colours and true, size = size and true, detail = wish.detail and true, target = wish.target and true },
+	}
+	local d = drawn(source, plan)
+	local lines = { string.format("%s is ready: %d blocks.", d.bp.name, #d.bp.blocks), "I found it in the free Roblox models and made it out of blocks. It is only the shape: no engine and no controls in it." }
+	local from = told(plan)
+	if #from > 0 then
+		table.insert(lines, "From you: " .. table.concat(from, ", ") .. ".")
+	end
+	for _, n in d.notes do
+		table.insert(lines, "Note: " .. n .. ".")
+	end
+	table.insert(lines, "Is it not what you meant? Say another one. You can also say bigger, smaller, more detail, less detail or paint it red.")
+	table.insert(lines, "Nothing is built yet. Press Guide me and I show you step by step how to build it.")
+	say(table.concat(lines, "\n"))
+	return d
+end
+
+-- nothing found: say why, and always leave a way on. own = the plan of a design of mine that fits as well
+local function lost(words, what, why, own)
+	local text = what == "nothing" and 'I found no free model for "%s".'
+		or what == "search" and 'I can\'t look for "%s" right now, the model search gives no answer.'
+		or what == "empty" and 'The free models for "%s" have nothing in them that I can build.'
+		or 'I found free models for "%s", but your executor can\'t load them.'
+	text = string.format(text, words)
+	if what ~= "nothing" and what ~= "empty" and why then
+		text ..= string.format(" (%s)", why)
+	end
+	Session.offer = own
+	say("%s Say yes and I make you %s instead, or type it another way.", text, "my " .. string.lower(Designs.kinds[own.kind].title))
+end
+
+-- own = a design of mine that is made when no model fits
+local function fetch(wish, own, left, near)
+	if wish.again and Models.words == wish.words then
+		local source, item = Models.step(1)
+		if source then
+			return show(source, item, wish)
+		end
+	end
+	local source, item, why = Models.find(wish)
+	if source then
+		return show(source, item, wish)
+	elseif own then
+		local made = Session.design(own)
+		present(made, left)
+		return made
+	end
+	return lost(wish.words, item, why, { kind = near or "jet", size = 1, asked = {} })
+end
+
+-- the next model for the same words, or the one before
+local function another(way)
+	local d = Session.draft
+	local plan = d and d.plan
+	if plan and Designs.kinds[plan.kind] and way > 0 then
+		-- one of my own designs is on the table: there are free models of the same thing
+		local wish = Talk.read(plan.words or "", {}).search or { words = string.lower(Designs.kinds[plan.kind].title) }
+		wish.again = nil
+		return fetch(wish, nil, nil, plan.kind)
+	elseif not Models.words then
+		say("Tell me first what you want, for example: make me a dragon.")
+		return nil
+	end
+	local source, item, why = Models.step(way)
+	if source then
+		return show(source, item, Models.wish)
+	elseif item == "end" then
+		say(way > 0 and 'That was the last one I found for "%s". Say previous one to go back, or type it another way.' or 'That was the first one I found for "%s".', Models.words)
+	else
+		say('I can\'t load the other ones for "%s"%s. Type it another way.', Models.words, why and " (" .. why .. ")" or "")
+	end
+	return nil
+end
+
+-- a change to a build that was made from a model: it is drawn again, so it stays sharp in every size
+local function remodel(order)
+	local d, p, changed = Session.draft, order.plan, order.changed
+	local cannot = {}
+	for name, label in Designs.KnobNames do
+		if changed[name] then
+			table.insert(cannot, "I can only change the " .. label .. " of my own designs")
+		end
+	end
+	if changed.tints then
+		table.insert(cannot, "I can't tell the parts of a model apart, so I can only paint all of it")
+	end
+	if changed.camo and p.camo then
+		table.insert(cannot, "camouflage only works on my own designs")
+	end
+	local few = changed.goal and p.goal == "few"
+	if changed.goal and not few then
+		table.insert(cannot, "that only works on my own designs")
+	end
+	p.goal, p.camo, p.tints = nil, nil, nil
+	if order.step or few then
+		p.detail = math.clamp((d.plan.detail or Session.detail) + (order.step or -2), 1, 10)
+		changed.detail = true
+	end
+	if changed.size then
+		p.target = nil
+		p.size = math.clamp(p.size, 0.2, 4)
+	end
+	local made
+	if changed.size or changed.detail or changed.long or changed.wide or changed.tall or changed.target then
+		local source = Models.load(p.id, p.name, p.words)
+		if not source then
+			return reshape(order)
+		end
+		p.edited = nil
+		made = drawn(source, p)
+		local lines = { string.format("%d blocks now.", #made.bp.blocks) }
+		if #made.bp.blocks == #d.bp.blocks and not (changed.colours or changed.shade) then
+			lines[1] = string.format("It stays at %d blocks, that is as far as it goes.", #made.bp.blocks)
+		end
+		for _, n in made.notes do
+			table.insert(lines, "Note: " .. n .. ".")
+		end
+		if d.edited then
+			table.insert(lines, "I drew it again from the model, so what you changed by hand before is gone. Undo brings the old one back.")
+		end
+		say(table.concat(lines, "\n"))
+	elseif changed.colours or changed.shade then
+		made = Session.edit(function(bp)
+			return Paint.recolour(bp, changed.colours and p.colours or nil, changed.shade and p.shade / (d.plan.shade or 1) or nil)
+		end)
+		made.plan, made.edited = p, d.edited
+		made.bp.meta.plan = p
+		say("Painted. Say undo if you liked it better before.")
+	end
+	for _, c in cannot do
+		say(c .. ".")
+	end
+	return made
+end
+
 local SURPRISE = { "black and red", "white and orange", "desert camo", "navy and gold", "arctic camo", "purple and black", "olive", "digital camo" }
+local IDEAS = { "dragon", "castle", "pirate ship", "monster truck", "steam train", "t rex", "lighthouse", "robot", "space shuttle", "windmill", "shark", "viking ship", "sports car", "giant spider", "rocket", "dinosaur" }
 local function surprise()
 	local list = {}
 	for _, name in Talk.Order do
@@ -9844,7 +13211,7 @@ local function surprise()
 	return string.format("make me a %s %s", SURPRISE[math.random(#SURPRISE)], list[math.random(#list)])
 end
 
-local HELP = "Tell me what to build, like: make me a shredder tank with 4 rotors. You can add colours, camo, sizes, guns, a name.\nThen change it: make it bigger, paint it black, add 2 guns, more detail, undo.\nI can design: %s."
+local HELP = "Type anything, like: make me a dragon, a pirate ship, a banana car. I look for a free Roblox model of it and make it out of blocks. Say another one to see the next.\nMy own designs really fly and drive: %s. There you can add rotors, guns, camo and a name, like: make me a shredder tank with 4 rotors.\nThen change it: make it bigger, paint it black, more detail, less detail, undo."
 
 -- everything typed into the chat ends up here
 function Session.ask(text)
@@ -9854,8 +13221,17 @@ function Session.ask(text)
 	end
 	Session.say("you", text)
 	local d = Session.draft
+	local offer = Session.offer
+	Session.offer = nil
+	if offer and Talk.agrees(text) then
+		return work("designing", function()
+			local made = Session.design(offer)
+			present(made)
+			return made
+		end)
+	end
 	local order = Talk.read(text, {
-		plan = d and d.plan, has = d ~= nil,
+		plan = d and d.plan, has = d ~= nil, own = Designs.kinds,
 		base = function(kind, knob)
 			if d and d.settled and d.settled.kind == kind and d.settled[knob] then
 				return d.settled[knob]
@@ -9866,10 +13242,25 @@ function Session.ask(text)
 	})
 	local act = order.act
 	if act == "surprise" then
-		local wish = surprise()
+		local wish, idea = surprise(), IDEAS[math.random(#IDEAS)]
+		local own = Talk.read(wish, { own = Designs.kinds })
+		if math.random() < 0.6 then
+			say("Okay: make me a %s.", idea)
+			return work("looking for a " .. idea, fetch, { words = idea }, own.plan)
+		end
 		say("Okay: %s.", wish)
-		order = Talk.read(wish, {})
-		act = "make"
+		order, act = own, "make"
+	end
+	local kind = act == "make" and order.plan.kind
+	if kind and not Designs.kinds[kind] and Designs.kinds.shredder and text:lower():find("shred") then
+		-- a special kind of shredder that I have no design of yet
+		order.plan.kind, order.search = "shredder", nil
+		say("I don't have that special shredder yet, so I make you my normal one.")
+	end
+	if act == "next" then
+		return work("looking for another one", another, order.way)
+	elseif order.search then
+		return work(string.format("looking for \"%s\"", order.search.words), fetch, order.search, order.search.strict and order.plan, order.left, NEAR[kind])
 	end
 	if act == "make" then
 		return work("designing", function()
@@ -9883,7 +13274,9 @@ function Session.ask(text)
 		end)
 	elseif act == "change" then
 		return work("changing the design", function()
-			if not (d.plan and Designs.kinds[d.plan.kind]) then
+			if d.plan and d.plan.kind == "model" then
+				return remodel(order)
+			elseif not (d.plan and Designs.kinds[d.plan.kind]) then
 				return reshape(order)
 			end
 			local paintOnly = true
@@ -9938,7 +13331,7 @@ function Session.ask(text)
 	elseif act == "help" then
 		say(HELP, kinds())
 	elseif act == "hello" then
-		say("Hi! What should I build? For example: make me a black shredder tank with 4 rotors.")
+		say("Hi! What do you want to build? You can type anything, for example: make me a dragon.")
 	elseif act == "empty" then
 		say("There is nothing on the table yet. Tell me what to build first, or copy a build in the Steal tab.")
 	elseif act == "turn" then
@@ -9992,7 +13385,7 @@ function Session.ask(text)
 		return ok
 	else
 		if #order.left > 0 then
-			say("I don't know \"%s\". I can design: %s. Say help for examples.", table.concat(order.left, ", "), kinds())
+			say("I didn't get \"%s\". If that is a thing I should build, say: make me a %s. Say help for more examples.", table.concat(order.left, ", "), order.left[1])
 		else
 			say("I didn't get that. Say help for examples.")
 		end
@@ -10037,6 +13430,22 @@ function Session.swap(from, to)
 	return true, string.format("Swapped %d x %s for %s.", n, Facts.blocks[a].shown, Facts.blocks[b].shown)
 end
 
+function Session.beams()
+	if not Session.draft then
+		return false, "There is nothing on the table yet."
+	end
+	local before, after
+	work("joining blocks", function()
+		before, after = join()
+	end)
+	if not after then
+		return false, "That did not work."
+	elseif after == before then
+		return true, string.format("There are no rows of single blocks left that I could join, it stays at %d.", before)
+	end
+	return true, string.format("%d blocks now instead of %d. Long blocks took the place of rows of single ones, it looks the same.", after, before)
+end
+
 -- twice or half as big; my own designs are drawn again when they come in sizes
 function Session.scale(factor)
 	local d = Session.draft
@@ -10054,9 +13463,17 @@ function Session.scale(factor)
 			out, text = true, string.format("%d blocks now.%s", #made.bp.blocks, made.notes[1] and " " .. made.notes[1] .. "." or "")
 			return
 		end
-		local made, why = Session.edit(function(bp)
-			return Sculpt.scaled(bp, factor)
-		end)
+		local source = d.plan and d.plan.kind == "model" and not d.edited and Models.load(d.plan.id, d.plan.name, d.plan.words)
+		local made, why
+		if source then
+			local plan = table.clone(d.plan)
+			plan.target, plan.size = nil, math.clamp((plan.size or 1) * factor, 0.2, 4)
+			made = drawn(source, plan)
+		else
+			made, why = Session.edit(function(bp)
+				return Sculpt.scaled(bp, factor)
+			end)
+		end
 		out = made ~= nil
 		text = made and string.format("%d blocks now.%s", #made.bp.blocks, made.notes[1] and " " .. made.notes[1] .. "." or "") or tostring(why)
 	end)
@@ -10065,7 +13482,8 @@ end
 
 -- colour = nil leaves everything as it is; typed = only blocks of that type
 function Session.paint(colour, typed)
-	if not Session.draft then
+	local d = Session.draft
+	if not d then
 		return false, "There is nothing on the table yet."
 	elseif not colour then
 		return false, "Pick a colour first."
@@ -10088,6 +13506,11 @@ function Session.paint(colour, typed)
 		end
 		return bp
 	end)
+	local plan = Session.draft.plan
+	if not name and plan and plan.kind == "model" then
+		-- it keeps the colour when it is drawn again in another size
+		plan.colours, plan.shade, Session.draft.edited, plan.edited = { colour }, nil, d.edited, d.plan.edited
+	end
 	return true, count(n, "block") .. " painted."
 end
 
@@ -10249,7 +13672,26 @@ function Session.steal(entry, tell)
 	end)
 end
 
+-- what the game won't let everybody place, in words
+local function limits(bp, lines)
+	for _, o in Check.over(bp) do
+		local name = Facts.blocks[o.n] and Facts.blocks[o.n].shown or o.n
+		if o.most then
+			table.insert(lines, string.format("This has %d x %s, but the game allows only %d in one build, so %d of them won't go in. Swap some for another block in the Edit tab, or press Skip at the last ones.", o.count, name, o.most, o.count - o.most))
+		else
+			table.insert(lines, string.format("%s only comes from a %s. If you don't have it, press Skip or swap it for another block in the Edit tab.", name, o.event))
+		end
+	end
+end
+
 -- Building by hand -------------------------------------------------------------------------------------------------------------------------
+local function begin(d, plot)
+	Ghost.hide()
+	local job = Guide.start(Session.placed(d), plot, d)
+	job.where = whereOf(d)
+	return job
+end
+
 function Session.guide()
 	local d = Session.draft
 	if not d then
@@ -10263,22 +13705,46 @@ function Session.guide()
 			say("I don't see your plot, so I can't show you where the blocks go. Stand on it and press This is my plot in the Guide tab.")
 			return nil
 		end
-		Ghost.hide()
-		local job = Guide.start(Session.placed(d), plot, d)
-		job.where = whereOf(d)
-		local lines = { string.format("Let's build %s together: %s in %s.", d.bp.name, count(job.total, "block"), count(job.count, "step")) }
+		local job = begin(d, plot)
+		local lines = { string.format("Let's build %s together: %s.", d.bp.name, count(job.total, "block")) }
 		if job.before > 0 then
 			table.insert(lines, string.format("%d of them stand already.", job.before))
 		end
-		table.insert(lines, "The card on top of the screen shows every step. Take the block it names with the game's own build tool and put it on the marked spots, the yellow one first. I go on by myself when it's right, and after that we paint it.")
+		table.insert(lines, "Take the block that the card on top names. Its spots light up in the turn you hold it in, and the card says if it has to be turned. I go on by myself when a block is right, and after that we paint it.")
+		if job.before == 0 then
+			table.insert(lines, "You can start anywhere: where you put the first block, there I move the whole build.")
+		end
+		if job.inWay > 0 then
+			table.insert(lines, string.format("%s on your plot in the way. Take them away, or move this build with the arrows first.", count(job.inWay, "other block is", "other blocks are")))
+		end
 		if job.odd > 0 then
 			table.insert(lines, string.format("I left out %s, because the game's own tool can't turn or place blocks like that.", count(job.odd, "block")))
 		end
+		limits(d.bp, lines)
 		if job.total > 400 then
 			table.insert(lines, "That is a lot to place by hand. You can stop whenever you want and press Guide me again later, I go on with what stands already.")
 		end
 		say(table.concat(lines, "\n"))
 		return job
+	end)
+end
+
+-- the player began somewhere else, so the whole build goes there
+Guide.onMove = function(x, z, quarters)
+	local d = Session.draft
+	if not d then
+		return
+	end
+	d = table.clone(d)
+	local ox, _, oz = Grid.apply(Grid.Turns[Grid.Quarter[quarters]], d.x, 0, d.z)
+	d.x, d.z, d.turn = round(ox) + x, round(oz) + z, (d.turn + quarters) % 4
+	Session.draft = d
+	work("moving the build", function()
+		begin(d, World.mine().plot)
+		if Session.onDraft then
+			Session.onDraft(d)
+		end
+		say("You started somewhere else, so I moved the whole build there%s.", quarters ~= 0 and " and turned it like your block" or "")
 	end)
 end
 
@@ -10307,6 +13773,7 @@ local Guide = import("Guide")
 local Paint = import("Paint")
 local Preview = import("Preview")
 local Saves = import("Library")
+local Models = import("Models")
 local Session = import("Session")
 local Talk = import("Talk")
 local World = import("World")
@@ -10520,6 +13987,7 @@ local function drawJob(force)
 		card.what.Position = UDim2.fromOffset(c and 46 or 12, 26)
 		card.what.Size = UDim2.new(1, c and -140 or -106, 0, 36)
 		card.stop.Text = Guide.job.phase == "done" and "Close" or "Stop"
+		card.skip.Text = now.skip or "Skip"
 	end
 end
 
@@ -10572,7 +14040,7 @@ local function guideCard()
 		b.Size, b.Position = UDim2.fromOffset(78, 36), UDim2.new(1, -86, 0, y)
 		return b
 	end
-	small("Skip", 7, function()
+	card.skip = small("Skip", 7, function()
 		Guide.next()
 	end)
 	small("Go back", 47, function()
@@ -10786,6 +14254,16 @@ end
 
 tab("AI Builder", "bot", function(t)
 	local left, right = t:AddLeftGroupbox("Tell me what to build", "message-circle"), t:AddRightGroupbox("Preview", "box")
+	local function asks(list)
+		local out = {}
+		for i, e in list do
+			out[i] = { e[1], function()
+				Session.ask(e[2])
+			end }
+		end
+		return out
+	end
+	label(left, "You can type anything: a dragon, a castle, your dream car. I look for a free Roblox model of it and make it out of blocks. Only the words you type go out.")
 	local area = frame()
 	chatList = scroller(area)
 	slot(left, area, 220)
@@ -10810,16 +14288,16 @@ tab("AI Builder", "bot", function(t)
 			end })
 		end
 	end
-	table.insert(chips, { "Surprise me", function()
-		Session.ask("surprise me")
-	end })
 	row(left, chips)
+	row(left, asks({ { "Dragon", "make me a dragon" }, { "Castle", "make me a castle" }, { "Pirate ship", "make me a pirate ship" }, { "Surprise me", "surprise me" } }))
 	progressBox(left)
 	local logArea = frame()
 	logList = scroller(logArea)
 	slot(left, logArea, 110)
 
 	preview(right, 220)
+	row(right, asks({ { "Another one", "another one" }, { "Smaller", "make it smaller" }, { "Bigger", "make it bigger" } }))
+	row(right, asks({ { "Less detail", "less detail" }, { "More detail", "more detail" } }))
 	buildRow(right)
 	undoRow(right)
 	table.insert(factLabels, label(right))
@@ -10954,7 +14432,9 @@ tab("Edit", "wrench", function(t)
 	end }, { "Half as big", function()
 		result(Session.scale(0.5))
 	end } })
-	row(right, { { "Check and fix it", Session.fix } })
+	row(right, { { "Check and fix it", Session.fix }, { "Fewer blocks", function()
+		result(Session.beams())
+	end } })
 	local colour = right:AddDropdown("pcb_paint", { Text = "Paint it", Values = COLOURS, Default = COLOURS[1] })
 	row(right, { { "Paint everything", function()
 		result(Session.paint(Paint.Names[colour.Value]))
@@ -11076,7 +14556,7 @@ local function drawNeeds()
 end
 tab("Guide", "footprints", function(t)
 	local left, right = t:AddLeftGroupbox("Build it with help", "footprints"), t:AddRightGroupbox("What it takes", "list")
-	label(left, "You place the blocks with the game's own build tool. I show each spot on your plot, which block to take, how to turn it, and later its colour and settings. I see what you placed and go on by myself. You can stop any time: Guide me goes on where you left.")
+	label(left, "You place the blocks with the game's own build tool. Hold any block and its spots light up, in the turn you hold it in. Start anywhere: the whole build moves to your first block. Put or paint something differently and you can keep it. I go on by myself, and you can stop any time: Guide me goes on where you left.")
 	row(left, { { "Guide me", guide, "main" }, { "Stop", Session.stopGuide } }, 50)
 	progressBox(left)
 	row(left, { { "This is my plot", function()
@@ -11085,7 +14565,7 @@ tab("Guide", "footprints", function(t)
 	end } })
 	needLabel = label(right)
 	local help = t:AddRightGroupbox("Help", "circle-help")
-	label(help, "Yellow is the next spot, green are more spots for the same block, turned the same way. Red means a wrong block sits there. The card says what to press.")
+	label(help, "Yellow is the next spot, green are more spots for the block you hold, turned the same way. Red means another block sits there: keep it, or take it away. The card says what to press.")
 	label(help, "If something doesn't work, press Copy report and paste it where you got this script. It has no names of players in it.")
 	row(help, { { "Copy report", copyReport } })
 end)
@@ -11207,6 +14687,7 @@ function UI.start(unloaded)
 		end
 		table.clear(UI.links)
 		Guide.stop()
+		Models.close()
 		Preview.stop()
 		Ghost.hide()
 		Session.onChat, Session.onDraft, Session.onBusy = nil, nil, nil
